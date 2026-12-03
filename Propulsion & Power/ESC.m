@@ -100,6 +100,13 @@ classdef ESC
 
             return;
         end
+
+        function disp(esc)
+            fprintf("ESC ""%s""\n" + ...
+                    "\tIcont = %.1f A\n" + ...
+                    "\tW = %.3f kg\n" + ...
+                    "\tVBEC = %.1f V\n", esc.name, esc.Icont, esc.W, esc.VBEC);
+        end
     end
 
     methods (Access = private)

@@ -28,7 +28,7 @@ classdef Airfoil
 
     properties (SetAccess = private)
         name % the airfoil name/classification
-        a_0 % 2D lift curve slope, string (degrees^-1)
+        a0 % 2D lift curve slope, string (degrees^-1)
         alpha_L0 % zero lift angle of attack, numeric (degrees)
         c_d struct % 2D drag coefficient curve vs AoA, struct (alpha field has units of degrees)
         c_l struct % 2D lift coefficient curve vs AOA, struct (alpha field has units of degrees)
@@ -81,7 +81,7 @@ classdef Airfoil
                 % This is where the assumptions about each config's
                 % variables is useful
                 obj(i).name = thisConfigName;
-                obj(i).a_0 = data(i).a_0;
+                obj(i).a0 = data(i).a0;
                 obj(i).alpha_L0 = data(i).alpha_L0;
 
                 % c_d needs to be either a set value or come from tabulated
@@ -133,6 +133,16 @@ classdef Airfoil
 
             return;
         end
+
+        function disp(airfoil)
+            cl_max = max(airfoil.c_l.c_l);
+            alphaMax = max(airfoil.c_l.alpha);
+            fprintf("Airfoil ""%s""\n" + ...
+                    "\ta0 = %.4f 1/deg\n" + ...
+                    "\talpha_L0 = %.2f deg\n" + ...
+                    "\talphaMax = %.2f deg\n" + ...
+                    "\tcl_max = %.4f\n", airfoil.name, airfoil.a0, airfoil.alpha_L0, alphaMax, cl_max);
+        end
     end
 
     methods (Access = private)
@@ -140,7 +150,7 @@ classdef Airfoil
         function c_l = Getc_l(obj, alpha)
         % Calculates c_l based on alpha using airfoil object properties
         % -----------------------------------------------------------------
-            c_l = obj.a_0 .* (alpha - obj.alpha_L0);
+            c_l = obj.a0 .* (alpha - obj.alpha_L0);
             return;
         end
     end

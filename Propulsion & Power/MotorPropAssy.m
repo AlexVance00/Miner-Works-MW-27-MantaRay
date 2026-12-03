@@ -181,6 +181,16 @@ classdef MotorPropAssy
 
             return;
         end
+
+        function disp(motorPropAssy)
+            fprintf("motorPropAssy for motor ""%s"" and propeller ""%s""\n" + ...
+                    "\tLiPoBatteryVnom = %.2f V\n" + ...
+                    "\tW (net weight) = %.3f kg\n" + ...
+                    "\tValid Battery Configs.:\n", motorPropAssy.motor.name, motorPropAssy.propeller.name, motorPropAssy.LiPoBatteryVnom, motorPropAssy.W);
+            disp(fields(motorPropAssy.perfData));
+            disp(motorPropAssy.motor);
+            disp(motorPropAssy.propeller);
+        end
     end
 
     methods (Access = private)
