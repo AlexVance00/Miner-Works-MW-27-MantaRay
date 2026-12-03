@@ -171,7 +171,8 @@ classdef PerformanceUtils
             end
         end
 
-        function [a, CLmax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
+        % function [a, CLmax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
+        function liftCurveData = getLiftCurveData(airfoil, geom)
         % Finite-wing lift curve slope and maximum CL. Independent of weight.
         % -----------------------------------------------------------------
         % Arguments (angles in rad, slopes in 1/rad)
@@ -184,8 +185,14 @@ classdef PerformanceUtils
         %   a     = finite-wing lift curve slope, 1/rad
         %   CLmax = CL at alphaMax
         % -----------------------------------------------------------------
-            a = a0 / (1 + a0 / (pi * e * AR));
-            CLmax = a .* (alphaMax - alpha_L0);
+        % Must convert units in airfoil class object from deg to rad
+            a0 = airfoil.a0 .* 180 ./ pi;
+            e = geom.e;
+            AR = geom.AR;
+            alphaMax = max(airfoil.c_l.alpha) ./ 180 .* pi;
+            alpha_L0 = airfoil.alpha_L0 ./ 180 .* pi;
+            liftCurveData.a = a0 / (1 + a0 / (pi * e * AR));
+            liftCurveData.CLmax = liftCurveData.a .* (alphaMax - alpha_L0);
         end
 
         function vstall = stallSpeed(W, rho, S, CLmax)
@@ -220,7 +227,7 @@ classdef PerformanceUtils
         %       thrust lost, default 0
         % Returns struct with fields (RPMBlockCount = number of RPM blocks)
         %   blockNames (RPMBlockCount x 1 string), RPM (1 x RPMBlockCount), valid (1 x RPMBlockCount logical),
-        %   vpropmax (1 x RPMBlockCount, m/s), v (vCount x RPMBlockCount, m/s), T (N), PShaft (W),
+        %   vPropMax (1 x RPMBlockCount, m/s), v (vCount x RPMBlockCount, m/s), T (N), PShaft (W),
         %   Pe (propeller efficiency), PA (power available = T.*v, W)
         % -----------------------------------------------------------------
             arguments
@@ -238,7 +245,7 @@ classdef PerformanceUtils
             RPMBlockCount = numel(blockNames);
 
             RPM = zeros(1, RPMBlockCount);
-            vpropmax = zeros(1, RPMBlockCount);
+            vPropMax = zeros(1, RPMBlockCount);
             valid = false(1, RPMBlockCount);
             v = nan(vCount, RPMBlockCount);
             T = nan(vCount, RPMBlockCount);
@@ -253,13 +260,13 @@ classdef PerformanceUtils
                 % assume only the end of the array gets chopped
                 posThrustMask = blk.T >= 0;
                 [~, vpropmaxIdx] = min(blk.T(posThrustMask));
-                vpropmax(k) = blk.v(vpropmaxIdx);
+                vPropMax(k) = blk.v(vpropmaxIdx);
                 % Can't sweep if stall speed is above this block's max speed
-                if vMin > vpropmax(k)
+                if vMin > vPropMax(k)
                     continue;
                 end
                 valid(k) = true;
-                v(:, k) = linspace(vMin, vpropmax(k), vCount)';
+                v(:, k) = linspace(vMin, vPropMax(k), vCount)';
                 T(:, k) = interp1(blk.v, blk.T, v(:, k));
                 PShaft(:, k) = interp1(blk.v, blk.P, v(:, k));
                 Pe(:, k) = interp1(blk.v, blk.Pe, v(:, k));
@@ -270,7 +277,7 @@ classdef PerformanceUtils
             PShaft = PShaft * args.numMotors;
 
             available = struct("blockNames", blockNames, "RPM", RPM, "valid", valid, ...
-                "vpropmax", vpropmax, "v", v, "T", T, "PShaft", PShaft, ...
+                "vPropMax", vPropMax, "v", v, "T", T, "PShaft", PShaft, ...
                 "Pe", Pe, "PA", T .* v);
         end
 

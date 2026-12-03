@@ -12,7 +12,24 @@
 %   ii) Without payload(s)
 % 5) Make surfplots for excess T and P for payload and no-payload cases,
 %       sweeping across v and RPM (Optional, set by flag)
-% 6) Calculate
+% 6) Calculate speed and thrust required for these operation modes both WITH and WITHOUT payload(s):
+%   i) Takeoff
+%   ii) Climb
+%   iii) Cruise
+%   iv) Max speed
+%   v) Banking
+%   vi) Pitch-up
+%   vii) Descent
+%   viii) Landing
+% 7) Calculate power consumption for each of the 8 modes both WITH and WITHOUT payload(s):
+%   i) Takeoff
+%   ii) Climb
+%   iii) Cruise
+%   iv) Max speed
+%   v) Banking
+%   vi) Pitch-up
+%   vii) Descent
+%   viii) Landing
 % -------------------------------------------------------------------------
 % Dependencies
 %   1) Airfoil.m Version 2.0
@@ -38,7 +55,7 @@
 % -------------------------------------------------------------------------
 % Sources
 %   1) http://www.braeunig.us/space/atmos.htm
-%   2) 
+%   2) Raymer, Aircraft Design: A Conceptual Approach
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
@@ -97,6 +114,7 @@ if flagEstimateXFLR5Params
 end
 
 %% 1) Manual data input
+fprintf("\n<strong>---------- Manual Inputs ----------</strong>\n\n");
 % Geometry properties of aircraft
 b = 90;              % span, in
 S = 6.69;            % planform area, ft^2
@@ -147,6 +165,22 @@ flagMakeExcessSurfPlots = false;
 % Atmospheric properties
 rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
 
+% Print out what parameters were set to
+fprintf("\tb = %.2f ft\n" + ...
+        "\tS = %.2f ft^2\n" + ...
+        "\tAR auto-calculated as %.2f\n" + ...
+        "\tWp = %.2f lbf\n" + ...
+        "\tW = %.2f lbf\n" + ...
+        "\tW0 auto-calculated as %.2f lbf\n" + ...
+        "\te = %.2f\n" + ...
+        "\tCD0 = %.3f\n" + ...
+        "\teta_prop = %d %%\n" + ...
+        "\tnumMotors = %d\n" + ...
+        "\tinstalledThrustLosses = %d %%\n" + ...
+        "\tflagApplyThrustLosses = %d\n" + ...
+        "\tflagMakeExcessSurfPlots = %d\n" + ...
+        "\trho (of air) = %f slug/ft^3\n", b, S, AR, Wp, W, W0, e, CD0, eta_prop * 100, numMotors, installedThrustLosses, flagApplyThrustLosses, flagMakeExcessSurfPlots, rho);
+
 %% 2) Read in data from configs
 fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
 % Change config names to read in different data. Check the respective
@@ -155,10 +189,6 @@ airfoilConfigName = "e193r3";
 motorConfigName = "Cobra_C3510_16";
 propellerConfigName = "APC_8x6E";
 ESCConfigName = "Aerostar_RVS_G2_30A";
-% Call class constructors with config names
-airfoil = Airfoil(airfoilConfigName);
-motorPropAssy = MotorPropAssy(motorConfigName, propellerConfigName);
-esc = ESC(ESCConfigName);
 % Print statements
 fprintf("Read airfoil config data for:\n\t");
 disp(airfoilConfigName);
@@ -168,14 +198,19 @@ fprintf("Read propeller config data for:\n\t");
 disp(propellerConfigName);
 fprintf("Read ESC config data for:\n\t");
 disp(ESCConfigName);
+% Call class constructors with config names
+airfoil = Airfoil(airfoilConfigName);
+motorPropAssy = MotorPropAssy(motorConfigName, propellerConfigName);
+esc = ESC(ESCConfigName);
 
 %% 3) Parse/clean data
 fprintf("\n<strong>Parsing Data...</strong>\n\n");
 % Airfoil data
-a0 = airfoil.a_0;                      % 2D lift curve slope, 1/deg
+a0 = airfoil.a0;                       % 2D lift curve slope, 1/deg
 alpha_L0 = airfoil.alpha_L0;           % Zero-lift AoA, deg
 rawAlphaData = airfoil.c_d.alpha(:);   % AoA data, deg
 rawcdData = airfoil.c_d.c_d(:);        % 2D/profile drag coefficient
+rawclData = airfoil.c_l.c_l(:);        % 2D/profile lift coefficient
 % Convert 2D lift curve slope, a0 from 1/deg to 1/rad
 a0 = a0 .* 180 ./ pi;
 % Convert zero lift angle of attack and angle of attack datapoints from deg
@@ -188,19 +223,29 @@ alphaDataPosclMask = rawAlphaData >= alpha_L0;
     % Apply mask to arrays for angle of attack and 2D drag coefficient
 alphaDataPoscl = rawAlphaData(alphaDataPosclMask);
 cdDataPoscl = rawcdData(alphaDataPosclMask);
+clDataPoscl = rawclData(alphaDataPosclMask);
 
 % Motor data
     % Convert from percent (%) to fraction/factor
 installedThrustLosses = installedThrustLosses / 100;
+fprintf("\n<strong>Checking whether to apply thrust losses...</strong>\n\n");
 % Apply thrust losses if flag is enabled
 if flagApplyThrustLosses
+    disp("Thrust loss application flag enabled, applying thrust losses");
     totalThrustLosses = installedThrustLosses;
 else
+    disp("Thrust loss application flag disabled, skipping thrust loss application");
     totalThrustLosses = 0;
 end
 
+% Printouts
+fprintf("\n<strong>Data Parsed</strong>\n\n");
+disp(airfoil);
+disp(motorPropAssy);
+disp(esc);
+
 %% 4i) and 4ii) Thrust/Power Capability and Requirements WITH and WITHOUT Payload
-fprintf("<strong>---------- Available & Required Thrust & Power Calcs. ----------</strong>\n\n");
+fprintf("\n<strong>---------- Available & Required Thrust & Power Calcs. ----------</strong>\n\n");
 % Weight only enters through stall speed (the lower bound of the speed
 % sweep) and the required side (CL, trim angle of attack, CD, drag). Thrust
 % and power available (T, P, Pe vs v and RPM) don't depend on payload. Each
@@ -210,7 +255,10 @@ fprintf("<strong>---------- Available & Required Thrust & Power Calcs. ---------
 S_SI = S / ft_per_m^2;                % ft^2 to m^2
 rho_SI = rho * N_per_lbf * ft_per_m^4;  % slug/ft^3 to kg/m^3
 % Get a from a0, e, and AR, then CLmax. Neither depends on weight
-[a, CLmax] = PerformanceUtils.liftCurve(a0, e, AR, max(alphaDataPoscl), alpha_L0); % a in 1/rad
+% [a, CLmax] = PerformanceUtils.liftCurve(a0, e, AR, max(alphaDataPoscl), alpha_L0); % a in 1/rad
+liftCurveData = PerformanceUtils.getLiftCurveData(airfoil, geom);
+a = liftCurveData.a;
+CLmax = liftCurveData.CLmax;
 fprintf("Max CL is %.4f\n", CLmax);
 bcs = string(fieldnames(motorPropAssy.perfData)); % bcs - batteryConfigs
 for bc = bcs
@@ -235,7 +283,7 @@ for ic = 1:numel(weightCases)
     % Stall speed, speed at CLmax where L = W
     weightCaseResults(ic).vStall = PerformanceUtils.stallSpeed(W_SI, rho_SI, S_SI, CLmax); % m/s
     fprintf("Stall speed (%s) is %.2f ft/s\n", weightCaseResults(ic).name, weightCaseResults(ic).vStall * ft_per_m);
-    % Thrust available and power available, from vStall through vpropmax
+    % Thrust available and power available, from vStall through vPropMax
     % for each RPM block. Each column is a different RPM, first column
     % lowest, last highest
     weightCaseResults(ic).available = PerformanceUtils.thrustPowerAvailable(motorPropAssy, bc, weightCaseResults(ic).vStall, vCount, ...
@@ -246,14 +294,14 @@ for ic = 1:numel(weightCases)
     weightCaseResults(ic).req = PerformanceUtils.thrustPowerRequired(weightCaseResults(ic).available.v, geomCase, rho_SI, a, alpha_L0);
     % Excess thrust and power, negative values set to 0
     weightCaseResults(ic).excess = PerformanceUtils.excessThrustPower(weightCaseResults(ic).available, weightCaseResults(ic).req);
-    % Report RPM blocks. vpropmax doesn't depend on weight, so only print it once
+    % Report RPM blocks. vPropMax doesn't depend on weight, so only print it once
     for R = 1:numel(weightCaseResults(ic).available.RPM)
         if ic == 1
-            fprintf("Max propeller airspeed is %.2f ft/s for %d RPM\n", weightCaseResults(ic).available.vpropmax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R));
+            fprintf("Max propeller airspeed is %.2f ft/s for %d RPM\n", weightCaseResults(ic).available.vPropMax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R));
         end
         % Blocks whose max speed is below stall speed are skipped
         if ~weightCaseResults(ic).available.valid(R)
-            warning("Stall speed %.2f ft/s was greater than max propeller speed %.2f ft/s for %d RPM (%s): ignoring data\n", weightCaseResults(ic).vStall * ft_per_m, weightCaseResults(ic).available.vpropmax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R), weightCaseResults(ic).name);
+            warning("Stall speed %.2f ft/s was greater than max propeller speed %.2f ft/s for %d RPM (%s): ignoring data\n", weightCaseResults(ic).vStall * ft_per_m, weightCaseResults(ic).available.vPropMax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R), weightCaseResults(ic).name);
         end
     end
 end
@@ -268,74 +316,120 @@ else
     disp("Surfplot gen. flag disabled, plots skipped");
 end
 
-%% 6) 
-% The cruise, max speed, and power budget sections below still use the
-% earlier variable names, for the payload case, in ft/s, N, and W. Unpack
-% case 1 into those names, keeping only the RPM columns that were valid
-payloadRes = weightCaseResults(1);
-validRPMMask = payloadRes.available.valid;
-vStall = payloadRes.vStall * ft_per_m; % ft/s
-RPMArray = payloadRes.available.RPM(:);
-RPMArray = RPMArray(validRPMMask);
-vpropmaxArray = payloadRes.available.vpropmax(validRPMMask) * ft_per_m; % ft/s
-vArray = payloadRes.available.v(:, validRPMMask) * ft_per_m; % ft/s
-TAArray = payloadRes.available.T(:, validRPMMask); % N
-PShaftArray = payloadRes.available.PShaft(:, validRPMMask); % W
-PeArray = payloadRes.available.Pe(:, validRPMMask);
-PAArray = payloadRes.available.PA(:, validRPMMask); % W
-qArray = payloadRes.req.q(:, validRPMMask) / (N_per_lbf * ft_per_m^2); % Pa to lbf/ft^2
-CLArray = payloadRes.req.CL(:, validRPMMask);
-alphaTrimArray = payloadRes.req.alphaTrim(:, validRPMMask); % rad
-CDArray = payloadRes.req.CD(:, validRPMMask);
-DArray = payloadRes.req.D(:, validRPMMask); % N
-TRArray = payloadRes.req.TR(:, validRPMMask); % N
-PRArray = payloadRes.req.PR(:, validRPMMask); % W
-TExcessArray = payloadRes.excess.T(:, validRPMMask); % N
-PExcessArray = payloadRes.excess.P(:, validRPMMask); % W
+for ic = 1:numel(weightCases)
+    % The sections below for different modes still use the
+    % earlier variable names, for the payload case, in ft/s, N, and W. Unpack
+    % each case into those names, keeping only the RPM columns that were valid
+    % propResults will be different depending on the weightCase
+    propResults = weightCaseResults(ic);
+    maskValidRPM = propResults.available.valid;
+    vStall = propResults.vStall * ft_per_m; % ft/s
+    RPMArray = propResults.available.RPM(:);
+    RPMArray = RPMArray(maskValidRPM);
+    vPropMaxArray = propResults.available.vPropMax(maskValidRPM) * ft_per_m; % ft/s
+    vArray = propResults.available.v(:, maskValidRPM) * ft_per_m; % ft/s
+    TAArray = propResults.available.T(:, maskValidRPM); % N
+    PShaftArray = propResults.available.PShaft(:, maskValidRPM); % W
+    PeArray = propResults.available.Pe(:, maskValidRPM);
+    PAArray = propResults.available.PA(:, maskValidRPM); % W
+    qArray = propResults.req.q(:, maskValidRPM) / (N_per_lbf * ft_per_m^2); % Pa to lbf/ft^2
+    CLArray = propResults.req.CL(:, maskValidRPM);
+    alphaTrimArray = propResults.req.alphaTrim(:, maskValidRPM); % rad
+    CDArray = propResults.req.CD(:, maskValidRPM);
+    DArray = propResults.req.D(:, maskValidRPM); % N
+    TRArray = propResults.req.TR(:, maskValidRPM); % N
+    PRArray = propResults.req.PR(:, maskValidRPM); % W
+    TExcessArray = propResults.excess.T(:, maskValidRPM); % N
+    PExcessArray = propResults.excess.P(:, maskValidRPM); % W
+    %% 6i) Takeoff Speed & Thrust Analysis
+    
+    %% 6ii) Climb Speed & Thrust Analysis
+    
+    %% 6iii) Cruise Speed & Thrust Analysis
+    % Cruise speed evaluation
+    % Find alpha for max cl/cd - maximizes range, min thrust required
+    CLCruise = sqrt(pi .* e .* AR .* CD0);
+    [~, alphaCruiseIdx] = max(clDataPoscl ./ cdDataPoscl);
+    alphaCruise = CLCruise ./ a + alpha_L0;
+    % alphaCruise = alphaDataPoscl(alphaCruiseIdx);
+    % CLCruise = a0 * (alphaCruise - alpha_L0);
+    vCruise = sqrt(W * 2 / rho / CLCruise / S);
+    fprintf("Cruise speed is %.2f ft/s, cruise angle of attack is %.2f degrees\n", vCruise, alphaCruise * 180 / pi);
+    % Besides level flight, cruise is also at zero acceleration. Find at what
+    % RPM this vcruise value is close to the speed at which TExcess becomes
+    % zero
+    % Finds, in each column of TExcessArray, the first row index where those
+    % values reach 0
+    % Can assume all columns will eventually reach zero
+    [~, rowIdx] = max(TExcessArray == 0, [], 1);
+    maskHasNonzero = TExcessArray(1, :) > 0;
+    rowIdx = rowIdx(maskHasNonzero);
+    % First argument, vArray with the complicated index, it just finds what
+    % number element in vArray, from 1 through the total number of elements in
+    % vArray, each index in rowIdx corresponds to. The index values in rowIdx
+    % are already organized by column, each column's value represents the index
+    % in the corresponding column in vArray to pull the value from. They're
+    % just not all in the same row, so it has to be more complicated than just
+    % finding every column's value in vArray for a given row- that row changes
+    % for each column
+    % Also, only look at vArray's columns that actually contain a max speed
+    % higher than vcruise. Make a temporary vArray for this that ignores those
+    % invalid columns
+    vArrayValidCruise = vArray(:, maskHasNonzero);
+    RPMCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), RPMArray(maskHasNonzero), vCruise);
+    fprintf("RPM for cruise speed %.2f ft/s is %.0f\n", vCruise, RPMCruise);
+    % Can also find cruise thrust
+    TAArrayValidCruise = TAArray(:, maskHasNonzero);
+    TCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), TAArrayValidCruise(sub2ind(size(TAArrayValidCruise), rowIdx, 1:numel(rowIdx))), vCruise);
+    fprintf("Cruise thrust is %.4f lbf\n", TCruise * 0.224809); % N to lbf
+    
+    %% 6iv) Max Speed Speed & Thrust Analysis
+    % Get max speed capability
+    % Can assume will be at highest RPM
+    vMaxIdx = find(TExcessArray(:, end) > 0, 1, "last");
+    vMax = vArray(vMaxIdx, end);
+    fprintf("Max speed is %.2f ft/s at max RPM %.0f RPM\n", vMax, motorPropAssy.perfData.Battery3S.RPMmax);
+    % Can find max thrust
+    TMax = TAArray(vMaxIdx, end);
+    fprintf("Max thrust is %.2f lbf\n", TMax * 0.224809); % N to lbf
+end
 
-% Cruise speed evaluation
-% Find alpha for min cd
-[~, alphaMinCDIdx] = min(cdDataPoscl);
-alphaMinCD = alphaDataPoscl(alphaMinCDIdx);
-CLcruise = a * (alphaMinCD - alpha_L0);
-vCruise = sqrt(W * 2 / rho / CLcruise / S);
-fprintf("Cruise speed is %.2f ft/s, cruise angle of attack is %.2f degrees\n", vCruise, alphaMinCD * 180 / pi);
-% Besides level flight, cruise is also at zero acceleration. Find at what
-% RPM this vcruise value is close to the speed at which TExcess becomes
-% zero
-% Finds, in each column of TExcessArray, the first row index where those
-% values reach 0
-% Can assume all columns will eventually reach zero
-[~, rowIdx] = max(TExcessArray == 0, [], 1);
-maskHasNonzero = TExcessArray(1, :) > 0;
-rowIdx = rowIdx(maskHasNonzero);
-% First argument, vArray with the complicated index, it just finds what
-% number element in vArray, from 1 through the total number of elements in
-% vArray, each index in rowIdx corresponds to. The index values in rowIdx
-% are already organized by column, each column's value represents the index
-% in the corresponding column in vArray to pull the value from. They're
-% just not all in the same row, so it has to be more complicated than just
-% finding every column's value in vArray for a given row- that row changes
-% for each column
-% Also, only look at vArray's columns that actually contain a max speed
-% higher than vcruise. Make a temporary vArray for this that ignores those
-% invalid columns
-vArrayValidCruise = vArray(:, maskHasNonzero);
-RPMCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), RPMArray(maskHasNonzero), vCruise);
-fprintf("RPM for cruise speed %.2f ft/s is %.0f\n", vCruise, RPMCruise);
-% Can also find cruise thrust
-TAArrayValidCruise = TAArray(:, maskHasNonzero);
-TCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), TAArrayValidCruise(sub2ind(size(TAArrayValidCruise), rowIdx, 1:numel(rowIdx))), vCruise);
-fprintf("Cruise thrust is %.4f lbf\n", TCruise * 0.224809); % N to lbf
 
-% Get max speed capability
-% Can assume will be at highest RPM
-vMaxIdx = find(TExcessArray(:, end) > 0, 1, "last");
-vMax = vArray(vMaxIdx, end);
-fprintf("Max speed is %.2f ft/s at max RPM %.0f RPM\n", vMax, motorPropAssy.perfData.Battery3S.RPMmax);
-% Can find max thrust
-TMax = TAArray(vMaxIdx, end);
-fprintf("Max thrust is %.2f lbf\n", TMax * 0.224809); % N to lbf
+
+
+
+
+%% 6v) Banking Speed & Thrust Analysis
+
+%% 6vi) Pitch-up Speed & Thrust Analysis
+
+%% 6vii) Descent Speed & Thrust Analysis
+
+%% 6viii) Landing Speed & Thrust Analysis
+
+%% 7i-7viii) Calculate Power Consumption by Mode
+% i) Takeoff
+
+% ii) Climb
+
+% iii) Cruise
+
+% iv) Max speed
+
+% v) Banking
+
+% vi) Pitch-up
+
+% vii) Descent
+
+% viii) Landing
+
+
+
+
+
+
+
 
 % Get power usage, continuous current, and capacity estimates
 % Eventually, go through OpPhases and determine expected total power
