@@ -19,7 +19,7 @@ BEGIN INSTRUCTIONS
 \EXAMPLE\
 exampleVariableName1 = exampleValue
 exampleVariableName2 = exampleValue
-\end\
+\END\
 
 3) Separate configs. as shown below
 
