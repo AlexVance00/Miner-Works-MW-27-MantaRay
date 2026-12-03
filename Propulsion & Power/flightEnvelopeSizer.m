@@ -1,15 +1,23 @@
-% This script is meant to estimate propeller and motor sizing by estimating
-% some other geometric wing properties and testing different airfoils by
-% generating a power-available vs. power-required graph for different
-% velocities and angles of attack
+% This script is meant to be used to size propulsion and power system
+% components based on estimated and known properties of an electric-powered
+% RC-controlled hobby scale aircraft. The workflow is as follows:
+% 0) Optional XFLR5 simulation parameter estimation (for obtaining
+%       estimations for airfoil coefficient curves)
+% 1) Initialize data for properties manually set by user
+% 2) Read in data from configs chosen by user
+% 3) Parse and clean all data (unit conversions, etc.)
+% 4) Analyze data and calculate thrust available, power available, thrust
+%       required (drag), and power required. Do this for cases:
+%   i) With payload(s)
+%   ii) Without payload(s)
 % -------------------------------------------------------------------------
 % Dependencies
 %   1) Airfoil.m Version 2.0
 %   2) MotorPropAssy.m Version 1.0
+%   3) 
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) Reynold's number used for simulating airfoil data in XFLR5 was
-%       418699.65, Mach number used was 0.04480
+%   1) 
 %   2) Various geometry values of the plane are estimated: c (only for Re
 %       and M estimations), b, S, W, e (Oswald efficiency factor), and
 %       eta_prop (propeller efficiency)
@@ -19,9 +27,15 @@
 %       is 1 airfoil, 1 motor, 1 propeller, 1 ESC
 %   5) 2 motors, 1 ESC per motor, 1 propeller per motor, same airfoil for
 %       entire vehicle
+%   6) 
+% -------------------------------------------------------------------------
+% Comments
+%   1) Sources will be referenced as "source [#]" or similar
+%   2) Assumptions will be referenced as "assumption [#]" or similar
 % -------------------------------------------------------------------------
 % Sources
 %   1) http://www.braeunig.us/space/atmos.htm
+%   2) 
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
@@ -34,102 +48,129 @@ clc
 clear
 close all
 
-% Estimates to gauge Reynold's and Mach Numbers, for XFLR5 analysis
-% parameters
-% characteristic length is chord -> estimate
-c = 16 / 12; % in to ft
-% Need some nominal speed -> estimate
-u = 50; % ft/s
-% Need air kinematic viscosity -> estimate (standard atmosphere conditions
-% at sea level)
-% Was able to find mu, dynamic viscosity [1]. Get density [1] to convert to
-% kinematic
-mu = 1.81206E-5; % Pa-s
-rho = 1.22500; % kg/m^3
-nu = mu / rho * 10.7639; % m^2/s to ft^2/s
-% Finally, estimate Reynold's Number
-Re = c * u / nu;
-% Estimate Mach Number now
-% Get temperature [1]
-T = 288 * 1.8; % K to deg R
-% Use common estimate for specific heat ratio of air
-gammay = 1.4;
-% Use common value for air's gas constant
-R_air = 1716; % (lbf-ft)/(slug-deg R)
-% Get speed of sound
-a = sqrt(gammay * R_air * T); % ft/s
-% Finally calculate Mach Number
-M = u / a;
-% Print estimated values
-fprintf("Estimated Reynold's Number: %.2f\n", Re);
-fprintf("Estimated Mach Number: %.5f\n\n", M);
-% Clear variables so they don't mess with later work
-clear c u mu rho nu Re T gammay R_air a M
+%% 0) XFLR5 Parameter Estimations
+% Settable flag for executing this section
+flagEstimateXFLR5Params = true;
+if flagEstimateXFLR5Params
+    fprintf("<strong>---------- XFLR5 Parameter Estimations ----------</strong>\n\n");
+    % This section aims to estimate Reynold's and Mach numbers for use in XFLR5
+    % analysis, can be used externally to obtain airfoil coefficient data
+    % Estimate chord (it's the characteristic length for Re  in this context)
+    c = 12.73; % ft
+    % Convert chord from in to ft
+    c = c / 12;
+    % Need a nominal speed -> estimate
+    u = 50; % ft/s
+    % Need air kinematic viscosity, nu -> estimate (used standard atmosphere 
+    % conditions at sea level, source [1])
+    % Was able to find mu, dynamic viscosity. Use density to convert to
+    % kinematic
+    mu = 1.81206E-5; % Pa-s
+    rho = 1.22500; % kg/m^3
+    nu = mu / rho; % m^2/s
+    % Convert from m^2/s to ft^2/s
+    nu = nu  * 10.7639;
+    % Finally, estimate Reynold's Number
+    Re = c * u / nu;
+    % Estimate Mach Number now
+    % Get temperature using source [1], estimating as that of standard
+    % atmosphere at sea level
+    T = 288; % K
+    % Convert from K to deg R
+    T = T * 1.8;
+    % Use common estimate for specific heat ratio of air
+    gammay = 1.4;
+    % Use common value for air's gas constant
+    R_air = 1716; % (lbf-ft)/(slug-deg R)
+    % Get speed of sound
+    a = sqrt(gammay * R_air * T); % ft/s
+    % Finally calculate Mach Number
+    M = u / a;
+    % Print estimated values
+    fprintf("Estimated Reynold's Number: %.2f\n", Re);
+    fprintf("Estimated Mach Number: %.5f\n\n", M);
+    % Clear variables so they don't mess with later work
+    clear c u mu rho nu Re T gammay R_air a M flagEstimateXFLR5Params
+end
 
-% Change to work with a different airfoil config, or add multiple in a
-% string array
+%% 1) Manual data input
+% Geometry properties of aircraft
+b = 90;              % span, in
+S = 6.69;            % planform area, ft^2
+W = 105;             % Total takeoff weight, oz
+Wp = 9.5;            % payload weight, oz
+W0 = W - Wp;         % Total weight without payload weight, oz
+e = 0.67;            % Oswald efficiency factor
+% Convert units for
+    % b from in to ft
+b = b / 12;
+    % W, Wp, and W0 from oz to lbf
+W = W / 16;
+Wp = Wp / 16;
+W0 = W0 / 16;
+% Calculate aspect ratio, AR
+AR = b^2 / S;
+% Store geometry properties in struct for easy parsing into methods
+geom.b = b;
+geom.S = S;
+geom.Wp = Wp;
+geom.W = W;
+geom.e = e;
+geom.AR = AR;
+
+% Motor assumptions & settings
+eta_prop = 0.8; % efficiency factor
+numMotors = 2;
+installedThrustLosses = 20; % As percent (%)
+% Settable flag for applying thrust losses in calculations
+flagApplyThrustLosses = true; % Applies all or no thrust losses
+
+% Atmospheric properties
+rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
+
+%% 2) Read in data from configs
+fprintf("<strong>---------- Config Data Read-In ----------</strong>\n\n");
+% Change config names to read in different data. Check the respective
+% *_data.txt files to learn more
 airfoilConfigName = "e193r3";
 motorConfigName = "Cobra_C3510_16";
 propellerConfigName = "APC_8x6E";
 ESCConfigName = "Aerostar_RVS_G2_30A";
-
-%% Data read-in
+% Call class constructors with config names
 airfoil = Airfoil(airfoilConfigName);
 motorPropAssy = MotorPropAssy(motorConfigName, propellerConfigName);
 esc = ESC(ESCConfigName);
 
+%% 3) Parse/clean data
 % Airfoil data
 a0 = airfoil.a_0;                      % 2D lift curve slope, 1/deg
 alpha_L0 = airfoil.alpha_L0;           % Zero-lift AoA, deg
 rawAlphaData = airfoil.c_d.alpha(:);   % AoA data, deg
 rawcdData = airfoil.c_d.c_d(:);        % 2D/profile drag coefficient
-% Geometry / Estimates
-b = 9.56;            % span, ft
-S = 10.73;           % planform area, ft^2
-W0 = 9.3 - 24 / 16;  % no-payload weight, lbf
-Wp = 24 / 16;        % payload weight, lbf
-W = W0 + Wp;         % total weight, lbf
-e = 0.67;            % Oswald efficiency factor
-AR = b^2 / S;        % aspect ratio
-
-% Convert airfoil data units
-a0 = a0 .* 180 ./ pi; % 1/deg to 1/rad
-alpha_L0 = alpha_L0 ./ 180 .* pi; % deg to rad
-rawAlphaData = rawAlphaData ./ 180 .* pi; % deg to rad
-
+% Convert 2D lift curve slope, a0 from 1/deg to 1/rad
+a0 = a0 .* 180 ./ pi;
+% Convert zero lift angle of attack and angle of attack datapoints from deg
+% to rad
+alpha_L0 = alpha_L0 ./ 180 .* pi;
+rawAlphaData = rawAlphaData ./ 180 .* pi;
 % Ignore angles of attack below which cl is negative (lower than alpha_L0)
+    % Make mask
 alphaDataPosclMask = rawAlphaData >= alpha_L0;
+    % Apply mask to arrays for angle of attack and 2D drag coefficient
 alphaDataPoscl = rawAlphaData(alphaDataPosclMask);
 cdDataPoscl = rawcdData(alphaDataPosclMask);
 
 % Motor data
-eta_prop = 0.8;
-numMotors = 2;
-installedThrustLosses = 20 / 100; % percent to fraction
-% Include sweep angle to optionally account for motors being installed in
-% slight off-axial direction, perpendicular to wing leading edge rather
-% than straight ahead, pointing parallel with nose/body axis
-sweepAngle = 25 / 180 * pi; % deg to rad
-flagCountSweepAngleThrustLosses = true;
-if flagCountSweepAngleThrustLosses
-    sweepAngleThrustLosses = 1 - cos(sweepAngle); % fraction, NOT percent. Basically, the
-                                              % fraction of thrust that's lost due to thrust
-                                              % vector not being perfectly in line with
-                                              % vehicle's direction of travel,
-else
-    sweepAngleThrustLosses = 0;
-end
-flagApplyThrustLosses = true; % Applies all or no thrust losses
+    % Convert from percent (%) to fraction/factor
+installedThrustLosses = installedThrustLosses / 100;
+% Apply thrust losses if flag is enabled
 if flagApplyThrustLosses
-    totalThrustLosses = installedThrustLosses + sweepAngleThrustLosses;
+    totalThrustLosses = installedThrustLosses;
 else
     totalThrustLosses = 0;
 end
 
-% Atmosphere
-rho = 0.0023769;     % Sea level air density, slug/ft^3
-
-%% WITH PAYLOAD (ADD NO-PAYLOAD SECTION LATER)
+%% 4i) Thrust/Power Capability and Requirements WITH Payload Onboard
 % Calculate thrust available and power available curves
 % Thrust available depends on RPM and speed
 % Sweep across speeds, then 
@@ -607,10 +648,15 @@ fprintf("Endurance is %.1f min\n", enduranceNominal);
 -++*******---::.=-               @%%####%#%@@            ++        :@@+@*%*@@%%%%%%%#*#%*%@@.    =%%+..#@*=*%@#####%%%%%%%**++++++**#%#-. 
 %}
 
-%% OUTPUT / CHECK VALUES
-fprintf('\n--- Summary ---\n---------------\n');
-fprintf('Aspect Ratio: %.3f\n', AR);
-fprintf('2D Lift Curve Slope: %.4f 1/deg\n', a0 / 180 * pi);
-fprintf('Finite-Wing Lift Curve Slope: %.4f 1/deg\n', a / 180 * pi);
-fprintf('Airfoil AoA Range: %.2f to %.2f deg\n', min(alphaDataPoscl) * 180 / pi, max(alphaDataPoscl) * 180 / pi);
-fprintf('Airfoil cd Range: %.5f to %.5f\n', min(cdDataPoscl), max(cdDataPoscl));
+% %% OUTPUT / CHECK VALUES
+% fprintf('\n--- Summary ---\n---------------\n');
+% fprintf('Aspect Ratio: %.3f\n', AR);
+% fprintf('2D Lift Curve Slope: %.4f 1/deg\n', a0 / 180 * pi);
+% fprintf('Finite-Wing Lift Curve Slope: %.4f 1/deg\n', a / 180 * pi);
+% fprintf('Airfoil AoA Range: %.2f to %.2f deg\n', min(alphaDataPoscl) * 180 / pi, max(alphaDataPoscl) * 180 / pi);
+% fprintf('Airfoil cd Range: %.5f to %.5f\n', min(cdDataPoscl), max(cdDataPoscl));
+
+fprintf("<strong>---------- Problem # ----------</strong>\n\n");
+
+    %% Part B
+fprintf("\n<strong>Part #</strong>\n");
