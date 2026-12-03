@@ -7,9 +7,12 @@
 % 2) Read in data from configs chosen by user
 % 3) Parse and clean all data (unit conversions, etc.)
 % 4) Analyze data and calculate thrust available, power available, thrust
-%       required (drag), and power required. Do this for cases:
+%       required (drag), and power required. Do this for weightCases:
 %   i) With payload(s)
 %   ii) Without payload(s)
+% 5) Make surfplots for excess T and P for payload and no-payload cases,
+%       sweeping across v and RPM (Optional, set by flag)
+% 6) Calculate
 % -------------------------------------------------------------------------
 % Dependencies
 %   1) Airfoil.m Version 2.0
@@ -56,9 +59,9 @@ if flagEstimateXFLR5Params
     % This section aims to estimate Reynold's and Mach numbers for use in XFLR5
     % analysis, can be used externally to obtain airfoil coefficient data
     % Estimate chord (it's the characteristic length for Re  in this context)
-    c = 12.73; % ft
+    ic = 12.73; % ft
     % Convert chord from in to ft
-    c = c / 12;
+    ic = ic / 12;
     % Need a nominal speed -> estimate
     u = 50; % ft/s
     % Need air kinematic viscosity, nu -> estimate (used standard atmosphere 
@@ -71,7 +74,7 @@ if flagEstimateXFLR5Params
     % Convert from m^2/s to ft^2/s
     nu = nu  * 10.7639;
     % Finally, estimate Reynold's Number
-    Re = c * u / nu;
+    Re = ic * u / nu;
     % Estimate Mach Number now
     % Get temperature using source [1], estimating as that of standard
     % atmosphere at sea level
@@ -88,9 +91,9 @@ if flagEstimateXFLR5Params
     M = u / a;
     % Print estimated values
     fprintf("Estimated Reynold's Number: %.2f\n", Re);
-    fprintf("Estimated Mach Number: %.5f\n\n", M);
+    fprintf("Estimated Mach Number: %.5f\n", M);
     % Clear variables so they don't mess with later work
-    clear c u mu rho nu Re T gammay R_air a M flagEstimateXFLR5Params
+    clear ic u mu rho nu Re T gammay R_air a M flagEstimateXFLR5Params
 end
 
 %% 1) Manual data input
@@ -101,6 +104,7 @@ W = 105;             % Total takeoff weight, oz
 Wp = 9.5;            % payload weight, oz
 W0 = W - Wp;         % Total weight without payload weight, oz
 e = 0.67;            % Oswald efficiency factor
+CD0 = 0.06;          % Parasite drag coefficient
 % Convert units for
     % b from in to ft
 b = b / 12;
@@ -115,8 +119,19 @@ geom.b = b;
 geom.S = S;
 geom.Wp = Wp;
 geom.W = W;
+geom.W0 = W0;
 geom.e = e;
 geom.AR = AR;
+geom.CD0 = CD0;
+% Convert some geom props to SI for later
+ft_per_m = PerformanceUtils.ft_per_m;   % ft/m
+N_per_lbf = PerformanceUtils.N_per_lbf; % N/lbf
+geom_SI = geom;
+geom_SI.b = geom.b ./ ft_per_m;
+geom_SI.S = geom.S ./ ft_per_m.^2;
+geom_SI.W = geom.W .* N_per_lbf;
+geom_SI.W0 = geom.W0 .* N_per_lbf;
+geom_SI.Wp = geom.Wp .* N_per_lbf;
 
 % Motor assumptions & settings
 eta_prop = 0.8; % efficiency factor
@@ -125,11 +140,15 @@ installedThrustLosses = 20; % As percent (%)
 % Settable flag for applying thrust losses in calculations
 flagApplyThrustLosses = true; % Applies all or no thrust losses
 
+% Flag for making surfplots for excess T and P for payload and no-payload
+% weight cases
+flagMakeExcessSurfPlots = false;
+
 % Atmospheric properties
 rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
 
 %% 2) Read in data from configs
-fprintf("<strong>---------- Config Data Read-In ----------</strong>\n\n");
+fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
 % Change config names to read in different data. Check the respective
 % *_data.txt files to learn more
 airfoilConfigName = "e193r3";
@@ -140,8 +159,18 @@ ESCConfigName = "Aerostar_RVS_G2_30A";
 airfoil = Airfoil(airfoilConfigName);
 motorPropAssy = MotorPropAssy(motorConfigName, propellerConfigName);
 esc = ESC(ESCConfigName);
+% Print statements
+fprintf("Read airfoil config data for:\n\t");
+disp(airfoilConfigName);
+fprintf("Read motor config data for:\n\t");
+disp(motorConfigName);
+fprintf("Read propeller config data for:\n\t");
+disp(propellerConfigName);
+fprintf("Read ESC config data for:\n\t");
+disp(ESCConfigName);
 
 %% 3) Parse/clean data
+fprintf("\n<strong>Parsing Data...</strong>\n\n");
 % Airfoil data
 a0 = airfoil.a_0;                      % 2D lift curve slope, 1/deg
 alpha_L0 = airfoil.alpha_L0;           % Zero-lift AoA, deg
@@ -170,157 +199,99 @@ else
     totalThrustLosses = 0;
 end
 
-%% 4i) Thrust/Power Capability and Requirements WITH Payload Onboard
-% Calculate thrust available and power available curves
-% Thrust available depends on RPM and speed
-% Sweep across speeds, then 
-% Use RPM value from motor data table in the row where the imported
-% propeller can be found. Will be stored in performance data of
-% motorPropAssy
-% Will need to specify what range of velocities we care about. vstall   
-% through vpropmax
-% Get stall speed, speed at CLmax where L=W
-% Get a from a0, e, and AR
-a = a0 / (1 + a0 / (pi * e * AR)); % 1/rad
-% Get CLmax
-CLmax = a .* (max(alphaDataPoscl) - alpha_L0);
+%% 4i) and 4ii) Thrust/Power Capability and Requirements WITH and WITHOUT Payload
+fprintf("<strong>---------- Available & Required Thrust & Power Calcs. ----------</strong>\n\n");
+% Weight only enters through stall speed (the lower bound of the speed
+% sweep) and the required side (CL, trim angle of attack, CD, drag). Thrust
+% and power available (T, P, Pe vs v and RPM) don't depend on payload. Each
+% case below runs the same PerformanceUtils steps with its own weight.
+% PerformanceUtils works in SI, so convert here. These are the same
+% conversion factors used elsewhere in this script
+S_SI = S / ft_per_m^2;                % ft^2 to m^2
+rho_SI = rho * N_per_lbf * ft_per_m^4;  % slug/ft^3 to kg/m^3
+% Get a from a0, e, and AR, then CLmax. Neither depends on weight
+[a, CLmax] = PerformanceUtils.liftCurve(a0, e, AR, max(alphaDataPoscl), alpha_L0); % a in 1/rad
 fprintf("Max CL is %.4f\n", CLmax);
-vstall = sqrt(W ./ CLmax .* 2 ./ rho ./ S); % ft/s
-fprintf("Stall speed is %.4f ft/s\n", vstall);
 bcs = string(fieldnames(motorPropAssy.perfData)); % bcs - batteryConfigs
 for bc = bcs
     fprintf("Max RPM of propeller %s with motor %s for battery config %s is %d RPM\n", motorPropAssy.propeller.name, motorPropAssy.motor.name, erase(bc, "Battery"), motorPropAssy.perfData.(bc).RPMmax);
 end
 vCount = 20; % number of speeds to sweep through
-%% Sweep through all valid RPM blocks and do data for each speed data value in parallel
-% This will get 2D array of TA, PA, TR, and PR vals for varying v and RPM
-% vals. Will surf plot later
 flagJustCheckFirstBC = true; % True: just reads data for first battery config
 if ~flagJustCheckFirstBC
     error("Analysis of motorPropAssy objects with multiple valid battery configurations (e.g 3S, 4S, etc.) not yet implemented\n");
 end
 bc = bcs(1);
-% Make 2D array for all this. each column will be for different RPMs. First
-% column for lowest, final for highest
-RPMStringsAll = string(fieldnames(motorPropAssy.perfData.(bc))); % First 3 fields are RPMmax, nmax, and V. Ignore them
-RPMStrings = RPMStringsAll(4:end);
-RPMArray = zeros(size(RPMStrings));
-vArray = zeros(vCount, numel(RPMStrings));
-TAArray = zeros(size(vArray));
-vpropmaxArray = zeros(1, numel(RPMArray));
-% PShaftArray, shaft power, should theoretically be the same as available
-% power, PAArray (defined once TAArray, thrust available, is)
-PShaftArray = zeros(size(vArray));
-PeArray = zeros(size(vArray));
-for R = 1:numel(RPMStrings)
-    RPMString = RPMStrings{R};
-    RPM = str2double(erase(RPMString, "RPM"));
-    RPMArray(R) = RPM;
-    % Get vpropmax, speed at which prop can provide no more thrust
-    % Values near end of array might be negative, chop em off
-    posThrustMask = motorPropAssy.perfData.(bc).(RPMString).T >= 0;
-    % Can assume will only chop off values on end of array, not at beginning or
-    % in middle
-    [~, vpropmaxIdx] = min(motorPropAssy.perfData.(bc).(RPMString).T(posThrustMask));
-    vpropmax = motorPropAssy.perfData.(bc).(RPMString).v(vpropmaxIdx) .* 3.281; % m/s to ft/s
-    vpropmaxArray(R) = vpropmax;
-    fprintf("Max propeller airspeed is %.4f ft/s for %d RPM\n", vpropmax, RPM);
-    % Check if vstall is greater than this vpropmax. If so, skip this data
-    if vstall > vpropmax
-        continue;
+
+% Cases to run by weight, weights in lbf. Add more here to run more weightCases
+weightCases = struct("name", {"Payload", "No payload"}, "W", {W, W0});
+for ic = 1:numel(weightCases)
+    % Because each case's weight is input in lbf, must be converted to N
+    % when pulled out to be used with other SI quantities
+    W_SI = weightCases(ic).W * N_per_lbf; % lbf to N
+    weightCaseResults(ic).name = weightCases(ic).name;
+    fprintf("\n<strong>Analysis of case ""%s"":</strong>\n", weightCaseResults(ic).name);
+    weightCaseResults(ic).W = W_SI;
+    % Stall speed, speed at CLmax where L = W
+    weightCaseResults(ic).vStall = PerformanceUtils.stallSpeed(W_SI, rho_SI, S_SI, CLmax); % m/s
+    fprintf("Stall speed (%s) is %.2f ft/s\n", weightCaseResults(ic).name, weightCaseResults(ic).vStall * ft_per_m);
+    % Thrust available and power available, from vStall through vpropmax
+    % for each RPM block. Each column is a different RPM, first column
+    % lowest, last highest
+    weightCaseResults(ic).available = PerformanceUtils.thrustPowerAvailable(motorPropAssy, bc, weightCaseResults(ic).vStall, vCount, ...
+        numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    % Thrust required (drag) and power required at those speeds
+    geomCase = geom_SI;
+    geomCase.W = W_SI;
+    weightCaseResults(ic).req = PerformanceUtils.thrustPowerRequired(weightCaseResults(ic).available.v, geomCase, rho_SI, a, alpha_L0);
+    % Excess thrust and power, negative values set to 0
+    weightCaseResults(ic).excess = PerformanceUtils.excessThrustPower(weightCaseResults(ic).available, weightCaseResults(ic).req);
+    % Report RPM blocks. vpropmax doesn't depend on weight, so only print it once
+    for R = 1:numel(weightCaseResults(ic).available.RPM)
+        if ic == 1
+            fprintf("Max propeller airspeed is %.2f ft/s for %d RPM\n", weightCaseResults(ic).available.vpropmax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R));
+        end
+        % Blocks whose max speed is below stall speed are skipped
+        if ~weightCaseResults(ic).available.valid(R)
+            warning("Stall speed %.2f ft/s was greater than max propeller speed %.2f ft/s for %d RPM (%s): ignoring data\n", weightCaseResults(ic).vStall * ft_per_m, weightCaseResults(ic).available.vpropmax(R) * ft_per_m, weightCaseResults(ic).available.RPM(R), weightCaseResults(ic).name);
+        end
     end
-    vArray(:, R) = linspace(vstall, vpropmax, vCount)';
-    % Converts motorPropAssy's v array from m/s to ft/s in-line for
-    % interpolation because vArray is in ft/s
-    % Apply losses once all data is read in
-    TAArray(:, R) = interp1(motorPropAssy.perfData.(bc).(RPMString).v .* 3.281, motorPropAssy.perfData.(bc).(RPMString).T, vArray(:, R)); % N
-    % Read shaft power
-    PShaftArray(:, R) = interp1(motorPropAssy.perfData.(bc).(RPMString).v .* 3.281, motorPropAssy.perfData.(bc).(RPMString).P, vArray(:, R)); % W
-    % Read propeller efficiency
-    PeArray(:, R) = interp1(motorPropAssy.perfData.(bc).(RPMString).v .* 3.281, motorPropAssy.perfData.(bc).(RPMString).Pe, vArray(:, R)); % 
 end
-% Apply losses and numMotors to TAArray
-TAArray = TAArray * numMotors * (1 - totalThrustLosses);
-% Apply numMotors to PShaftArray
-PShaftArray = PShaftArray * numMotors;
-% Converts vArray from ft/s to m/s in-line to get PA in W because TA is in N
-PAArray = TAArray .* vArray ./ 3.281; % W
 
-% Get thrust required and power required curves
-% Need drag to get thrust required, so CD is needed
-% q is available from v, and S is known/estimated. To get CD, need cd and
-% CDi. Have cd for various angles of attack. Can get what angle of attack
-% each speed is at by calculating trim angle of attack. Will need to
-% calculate CL at those points, using qArray and L=W (level flight
-% requirement)
-% Start with qArray
-qArray = 0.5 .* rho .* vArray.^2; % slug/ft-s^2
-CLArray = W ./ qArray / S;
-% Get trim angles of attack from CL values
-alphaTrimArray = CLArray / a + alpha_L0; % rad
-CDArray = interp1(alphaDataPoscl, cdDataPoscl, alphaTrimArray);
-DArray = qArray .* CDArray * S * 4.448; % lbf to N
-TRArray = DArray; % N
-% Converts vArray from ft/s to m/s in-line to get PR in W because TR is in N
-PRArray = TRArray .* vArray ./ 3.281; % W
-% Go back and check if any columns in vArray were left at 0. This would
-% indicate that RPM value's computations were skipped because stall speed
-% exceeded vpropmax. Delete those columns
-validRPMMask = vArray(1, :) ~= 0;
-invalidRPMs = RPMArray(~validRPMMask);
-for i = 1:numel(invalidRPMs)
-    fprintf("Stall speed %.2f ft/s was greater than max propeller speed %.2f ft/s for %d RPM: ignoring data\n", vstall, vpropmaxArray(i), invalidRPMs(i));
+%% 5) Surfplots for T and P, available and required, vs v and RPM
+% Settable flag to plot next portion
+fprintf("\n<strong>Checking whether to make excess T and P surfplots...</strong>\n\n");
+if flagMakeExcessSurfPlots
+    PerformanceUtils.plotExcess(weightCaseResults, speedUnit = "ft/s");
+    disp("Surfplot gen. flag enabled, plots made");
+else
+    disp("Surfplot gen. flag disabled, plots skipped");
 end
-vArray = vArray(:, validRPMMask);
-TAArray = TAArray(:, validRPMMask);
-PShaftArray = PShaftArray(:, validRPMMask);
-PeArray = PeArray(:, validRPMMask);
-PAArray = PAArray(:, validRPMMask);
-qArray = qArray(:, validRPMMask);
-CLArray = CLArray(:, validRPMMask);
-alphaTrimArray = alphaTrimArray(:, validRPMMask);
-CDArray = CDArray(:, validRPMMask);
-DArray = DArray(:, validRPMMask);
-TRArray = TRArray(:, validRPMMask);
-PRArray = PRArray(:, validRPMMask);
+
+%% 6) 
+% The cruise, max speed, and power budget sections below still use the
+% earlier variable names, for the payload case, in ft/s, N, and W. Unpack
+% case 1 into those names, keeping only the RPM columns that were valid
+payloadRes = weightCaseResults(1);
+validRPMMask = payloadRes.available.valid;
+vStall = payloadRes.vStall * ft_per_m; % ft/s
+RPMArray = payloadRes.available.RPM(:);
 RPMArray = RPMArray(validRPMMask);
-vpropmaxArray = vpropmaxArray(validRPMMask);
-
-% Set negative excess T and P vals to 0 for visualization convenience in
-% surfplot
-TExcessArray = TAArray - TRArray;
-TExcessArray((TExcessArray < 0)) = 0;
-PExcessArray = PAArray - PRArray;
-PExcessArray((PExcessArray < 0)) = 0;
-
-flagPlot = true;
-if flagPlot
-    %% Surfplots for T and P, available and required, vs v and RPM
-    % T
-    figTSurf = figure();
-    axTSurf = axes(figTSurf);
-    RPMMesh = repmat(RPMArray', size(vArray, 1), 1);
-    grid(axTSurf, "on");
-    hold(axTSurf, "on");
-    view(axTSurf, 3);
-    xlabel(axTSurf, "v, ft/s");
-    ylabel(axTSurf, "RPM");
-    zlabel(axTSurf, "TA - TR, N");
-    title(axTSurf, "Excess Thrust vs RPM, v");
-    surf(axTSurf, vArray, RPMMesh, TExcessArray);
-    
-    % P
-    figPSurf = figure();
-    axPSurf = axes(figPSurf);
-    grid(axPSurf, "on");
-    hold(axPSurf, "on");
-    view(axPSurf, 3);
-    xlabel(axPSurf, "v, ft/s");
-    ylabel(axPSurf, "RPM");
-    zlabel(axPSurf, "PA - PR, W");
-    title(axPSurf, "Excess Power vs RPM, v");
-    surf(axPSurf, vArray, RPMMesh, PExcessArray);
-end
+vpropmaxArray = payloadRes.available.vpropmax(validRPMMask) * ft_per_m; % ft/s
+vArray = payloadRes.available.v(:, validRPMMask) * ft_per_m; % ft/s
+TAArray = payloadRes.available.T(:, validRPMMask); % N
+PShaftArray = payloadRes.available.PShaft(:, validRPMMask); % W
+PeArray = payloadRes.available.Pe(:, validRPMMask);
+PAArray = payloadRes.available.PA(:, validRPMMask); % W
+qArray = payloadRes.req.q(:, validRPMMask) / (N_per_lbf * ft_per_m^2); % Pa to lbf/ft^2
+CLArray = payloadRes.req.CL(:, validRPMMask);
+alphaTrimArray = payloadRes.req.alphaTrim(:, validRPMMask); % rad
+CDArray = payloadRes.req.CD(:, validRPMMask);
+DArray = payloadRes.req.D(:, validRPMMask); % N
+TRArray = payloadRes.req.TR(:, validRPMMask); % N
+PRArray = payloadRes.req.PR(:, validRPMMask); % W
+TExcessArray = payloadRes.excess.T(:, validRPMMask); % N
+PExcessArray = payloadRes.excess.P(:, validRPMMask); % W
 
 % Cruise speed evaluation
 % Find alpha for min cd
@@ -336,8 +307,8 @@ fprintf("Cruise speed is %.2f ft/s, cruise angle of attack is %.2f degrees\n", v
 % values reach 0
 % Can assume all columns will eventually reach zero
 [~, rowIdx] = max(TExcessArray == 0, [], 1);
-flagHasNonzero = TExcessArray(1, :) > 0;
-rowIdx = rowIdx(flagHasNonzero);
+maskHasNonzero = TExcessArray(1, :) > 0;
+rowIdx = rowIdx(maskHasNonzero);
 % First argument, vArray with the complicated index, it just finds what
 % number element in vArray, from 1 through the total number of elements in
 % vArray, each index in rowIdx corresponds to. The index values in rowIdx
@@ -349,105 +320,13 @@ rowIdx = rowIdx(flagHasNonzero);
 % Also, only look at vArray's columns that actually contain a max speed
 % higher than vcruise. Make a temporary vArray for this that ignores those
 % invalid columns
-vArrayValidCruise = vArray(:, flagHasNonzero);
-RPMCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), RPMArray(flagHasNonzero), vCruise);
+vArrayValidCruise = vArray(:, maskHasNonzero);
+RPMCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), RPMArray(maskHasNonzero), vCruise);
 fprintf("RPM for cruise speed %.2f ft/s is %.0f\n", vCruise, RPMCruise);
 % Can also find cruise thrust
-TAArrayValidCruise = TAArray(:, flagHasNonzero);
+TAArrayValidCruise = TAArray(:, maskHasNonzero);
 TCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), TAArrayValidCruise(sub2ind(size(TAArrayValidCruise), rowIdx, 1:numel(rowIdx))), vCruise);
-fprintf("Cruise thrust is %.1f lbf\n", TCruise * 0.224809); % N to lbf
-%{
-%@@@@@@@@@@@@@@@@%%#**++++==+++======++++++==++++++++++++*******#****+++=++++****++++****************######%###%%%%%%%%%%%%%%%%%%%%%%%%%%%@%%%@@@@@@@@@@@@@@@@@@@@@@@@@
-%%@@@@@@@@@@@@@@%%%%#**++================+===+++=+++++++=+++++++++++*****+++************#****##********#######%%%%%%%%%@%%%%%@@%@@%%%@%%%@@%@@@@@@@@@@@@@@@@@@@@@@@@@@@
-#%@@@@@@@@@@@@@@#**###++++==============================---::-====+++++++++++*******###********#*******###########%%%%%%@@%%%%%%%%%%@@%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-#%@@@@@@@@@@@@@@@##**++=================================----::--::----========+*+++++++++++++++*****#############%%%%%%%%%%%@%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-%%@@@@%%@%@%%%%%%#%#*++=========+=============++++=+=+++=====+++====----========++==+==+=+++=+==+++**#######%%####%%%%%%%%%%%%%%%%%%%%#%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-#%@@@@@%%%#%@%####****+=======================+===========-=======++++++++*******************++=+++****####################%###%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-#%@@@@@%%@@%#*#####+=+=====-=====++=========+++++=======-----====+++==+++=+++++++++++****+****++++++******##############%##%####%%%%%%%%@%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-#%@@@@@@@@%##@%#****+=============+++=++++=+++++++=+++===-=++============+==+++=+++++++++++++****************#*###################%#%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-##@@@@@@@@@@%%%*+**+===-----=====+===+===++++++++===+=====+===-===================++++*++++++++*****##############%##############%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-##%####@@@@@@@%*++++==------=============+==========-=========+++++======+=+==--===++++*++++++******##########%%%%%%%%%%%%#%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-##*++*%@@@@@@%#*==+====--=-======+++===+++===-----=-------===-====++++**+++++++++****#**#********#**#######################%%%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@%@@@@@@
-##+=+#@@@@@@@%%*====--==--=======+=====++++++++==++=----:-:---=---====++++++++*++++*************************#################%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-##++*#%%%@@@%%#*=-===-=---===================++++++++*****++++==----:--===+++++++++++****++++****++**********###################%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@@@@@@
-##=-=#%%@@@@@@%+---=====--==-=====+===--============+===-++=+++++===--===-======++==++****#*******#*#######%%%%%%%%%%%%%%%#########%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@@@
-#+--+#%%@@@@@@%+--=-=============+++======----------============++=+=::-:-:---===+=+++***+****#*###*######################%%%%%%%%%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@
-%=-:+###%@@@@%#+-----====+====+++++*+++====---===----=------==-=+++++====---=-==++++++=+++++****#**************###############%%%%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@@
-%+--+#*#@@@@@%*=--=-======+++++****++======----==--:::---:---=-=++=++==-==-=-=====+++=++++++*++*****++*********#########*####%#%%%%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@@
-%+--+#*#@%@@@%+------===++********++=======------::::---:---=-===++++=====---==============+*+++***********#*#*###############%%%%%%%%%%%%%%%%%%%%%@@@@@@@@@@@@@@@@@@@@
-%+-=+***%@@@%#=--------*#++=+*++*++++===-=+===--------==---==---========-----==-===-======+++=+++**********################%%%#%%%%#%%%%%###%%*#%%%%@@@@@@@@@@@@@@@@@@@
-#+-=**++%@%@@*=-:---=+**++++#****+++++++*+=+***++*#**+*++=+==:---=====-=-=-:-====-==-====++++++++************#########%%###%%%%%%########%#%%#*##%%%%@@@@@@@@@@@@@@@@@@
-#+-=**=*@@@@%+-::-:--+=-+-+++*=*********#######*##*+**+*++---==----=====--:::--====-=--=++++++++++++******#*##%%###%%%%%%%%%%%%%%%%####*#####+*###%%%@@@@@@@@@@@@@@@@@@
-%*==*+=*@@@@#=-::..:----==-*++*+**+*#***+*#****##+=***+*++-===:==--:---=-::-:---=--:==-+**********#%#######%%%@%%@@@@@@@@@@@@@%%%%%%#*****##**####%%%%@@@@@@@@@@@@@@@@@
-#*-====%@@@%*=-:::...:-::-==+++++******#***+++++++==+***+=--=--+-::::--=-:::::::---===+***############%%%%%%%@@@@@@@@@@@%@@@@@@@@@%%#*=-=+*+*=##**%%%%@@@@@@@@@@@@@@@@@
-##=--:+%@@@#=::-:.:.......::-=-:--=+++***##%#*#%*#*=**+++#-=-+---::::---::.::.-.::-=++*#######**###%%#%%%%%@%@@@@@@@@%%%@@%%@@@@%@%%%%##++*=-*#####%%%@@@@@@@@@@@@@@@@@
-##+---*@%%%=-:-:::...............::----=+=*##*****+===++=+---=---:::::=-....:::..-=+*++*#%%##*+*##########%@@%%%%%%%%@@%##%%%%%%%@@@%#%+-=+===**####%%%%@@@@@@@@@@@@@@@
-##*-==#@%%+---:::..........::-+#+-+*-#%%%%@%%@#%@%%#=*+=-----::::..:.::...:..:.::-=**+##*###**#########%#%###****++****#*#####%%%%%%%%%#--++=++*#*###%%@@@@@@@@@@@@@@@@
-*#*===#%%*-----:::.......:=*##**%*=-:#@%#@@@@@##%%**#*=-==--:.........:......:----=+****#**#***#########***+++==++++++++**##########%##*-*#***+*#*###%%@@@@@@@@@@@@@@@@
-*#*==+#%#+--:--:::......-==++*#%%%%+:=%%*:-#%###%*++*#%*::+===:.......::::.::----==+++*++***##%%@%%%%**%@@@@@@@%%#====+++*****########%%#***#***###*##%@@@@@@@@@@@@@@@@
-*#*==+#%#=::::::::::..::--=++=+*##%%%%#@@*@@@@%%**####%%@*=*==+=:....:::::-::-=++**####%@@@@@@%@@@@%#%@@@@@@@@%%@@%@@@%#*+*****#########%######**#**##%@@@@@%@@@@@@@@@@
-*#*==*#%#-:::-::::::.::----===-++#%%*+*##%%%#%%%##%%%%@%%%%=+#*+=:..:::-:-----=+##%@@@@@@@@%%%@@@@%##%@%@@%*@@%%@%#%%@@@%%%#****##################****#%@%@@@%@@@@@@@@@
-#%*-=+*#*-::::::-:::::--------:-=+*#+*=++==++=#+*****#####%#***+*-..::---=====+#*#@@@@@@@%%%@@@@%%##*#@%%#*#@@@@@@%%%%@@@@@@@#***#*################***=%%%%@@@@@@@@@@@@
-***-:-=+=:--::::-------=----:::.:::-=---:-----====+=++*++++==-=++-:::--==+=+==+*#%@@@@@@@@@@@@@@@@@%#*%@%+@@@@@@@%###%###@@@@%##**################***+-%#%#%@@@@@@@@@@@
-***-.:---::::::-----=====--:-::..........:.::----====++++-=--:=+=:::-=====++++**##%@@@%%%@%%%%@@@%%%%%%%#*##@@@%##%*###%%%@@@@%#####**###########*+++==*##%@@@@@%@@@@@@
-**#=:..:-::::-:------=====------:...:::.::::--==-====+++++==-=++::::--==+=-=++***#%@@@@%%%%%%######**#**##*#########%%#%#%%##%%%####**############*+:---**%%@@@@@@@@@@@
-****-:..-:::::::-----=====---------::::...:-==-=========+====++-::--===-==+++*%#*##%%@@%%%%%%%%##*****++#*###%########%%%####*#######***#########*#=--::++%%@@@@@@@@@@@
-***#=.....::::::-----===+======--::-:-:---====-============+++-::-===-===++**%@####%%%%%%%#%%%%####**++=+=++*#-*#*##################****##########*==-:.=#%%@@@@@@@@@@@
-**###:....:::::------==++++==+==--------==-==--==============-::::-======+++**@########%%%###########****+++++++++*************###*********#######*--=::++%@@@@%@@@@@@@
-####%=....::::-------============---::-:::=-::----=-=----====-:::--===-==++***#%########%%##%####*********++++++++++++*********************#######+=:*-*-#@@@@@@@@@@@@@
-#####+....:.:-::--------==-==+====-=--::--:---=-=====----=---::::-=====-=++#%##%%###########%####***#**+++++=+++++++++++******************######+#+=:-*:+#@@@@@@@@@@@@@
-#####%:.....:-::.-::-----=-======++==-:------:::--=-:::-----::..:::---=-==++**%%########*########*#*+**++*++++=+++++++++**********#*+****########**+-+=-+%@@@@@@@@@@@@@
-######+.....-*-::---::----=----======-=--=-=--=+==---------::..:::-=-=-====+#@@#%########**#########*+*+**++++++++++++++*****+***********#######++*:==::=%@@@@@@@@@%%%%
-#######=..::=*-:--:-----::-:----==----:-=-------=-=-------::::::-====--+##%##%#%%#########**########****++++=+=++++++++*****+++++++*****########*-----:-+@@@@@@@@%%####
-*#######-.::=*=..:::::-::::--:-------====--======-----==-::::--========+**###%%%%########******#**#####*****+==++++++++++*+++++++********#######+==-==-=#@@@@@%%###*++#
-*******##=..:+=:::::::::::--:::------===--=-----=----=----::-==+===-==++**#%%##@%#######*##*#******#***+*+**=++++++++++++++++++*+********#######*==+=++=#@@@%%%%###*++#
-*********#*.:-=-::::::::-::---::---====+===--===----=----::-======--:=+**+####%%%#######*********++****+=++*++++==++++++++*+++++++****########*##+=*+*+*%@@@@%%%##***#*
-************-=+-..:::::::-.::::-:----:-====-==-------=-::::=+++===---=+**#**##%%########*****************++*-=+++++++++*++*+++*********#########*#**====@@@@@%%%%#####*
-+****++++++*=:=-:...::.::::::--::::----==-===------=---:::-+++=====:--+++*+***###########**##*****+****++++==++++++++++++*++**+******##########*#*+====#@@@@%%########*
-++++++++++++=:--......:::.:::::-:::::---=--=-------::-::--=========--=++**+**################********+**+++++-++++++++***+**********#######%%##*++*+-:-%@%%%%#########+
-++++++++++++=:-=:.......::::::::::-------------=-==--::==-====+=----===+***++####%####%%%#####****++++++++=++-=+++*+*++*+**********#######%%##=*+==*=-=%@%%###########@
-++++++++++++=::-:....:.....::::::::::::-----=-----::.:==---====------=+*+**++*###%%###%%%%####***++++====++===-=++**+++++**********#########%%*++---=-+%@%%#########%@@
-++++++++++++=:::-..:......:::::::::::-----==----::::.==-:---==----=-=-=++****+*#######%%%%##******++++++++=++===++***++***********###########=*==+:=---@@%%#######%@@@@
-+++++++++++++::=-..:....:.....::::::-:::---:-:::::::---:::---=--------=+++****#########%@%%#****++=-++++++=+++=-=+************#*############++-=-=-.:-=@@@%%%%%%@@@@@@@
-+++++++++++++::--=:.......:...:::--:-----:-:--::::::::::...:-:::-----===+++**##########%@%###*+===+=====++++=++-=+++++********#*############+-+--=+:=-=@*-#@@@@@@@@@@@@
-+++++++++++++::++**-..........::::::-:::::::--:::::-:.......::..::::--==++**############@%#*===--==========++++==**++********##############**=*++++:---+::*@@@@@@@@@@@@
-+++++++++++++-:-+==-.......:.:::::::::::::::-:-:::--::-=#%+....::::--==++*****##*######%@%*+=------+-==-=====*=+****++****##**##########%%#*=++++-=-==--::#@@@@@@@@@@@@
-+++++++++++++-::=#%-............::::::::::::---:--------+#%*:..::---==++******+++++**##%%#*+===---=-=====-==:=************#*####*#####%%%%###=*=-=+:-=-::-#@@@@@@@@@@@@
-+++++++++++++-:-=*+=:...:......:..::::::::::::------=-=++:=#*:..::-=+++*##%%@@@@%+=+*#%%%#***++====--==-++--:+***************##########%%#%%===+-==:-=--:-%@@@@@@@@@@@@
-++++++++++++*=:---=-:.:............:.:::::--:-------===++*+-:-:.:::-=+*#%#%######***#%%##****+++===-==========++*****++****############%%###=*#+=-==--:::-%@@@@@@@@@@@@
-++++++++++++*=:-:-*=:::...........:::::::::-------=======++==#@=-:--=*##*****#*########******+++=========+===+++*++********#**#*######%%%###+*==++-=+-:..=%@@@@@@@@@@@@
-++++++++++***=::::::...............::::--::----=--=====+=--=*@@+==-===++++***########********+++++=======+=++++++********##**########%%%%%%%#*#*+-==--:::-%@@@@@@@@@@@@
-++++++*+******::::.:...............:::::::-------===+++=+==+%@@#====+===***#####**###********+++++++====+++++++*+++******#****######%%%%%%%#****+=-:--:::=%@@@@@@@@@@@@
-++++**********-:-::.:...............::::--------===++++*+++*@@##+=++==--==+*########******+++++++++++=++++=+++++*+++***#********###%%%%%%%%###%*=++=--:::=%@@@@@@@@@@@@
-**+**********#=:::.........:.......:::::--:----=====*+=++=++#%##==++=-==+++*####*####****+***++*+++=+++++++*++*+**+****##******####%%%%%%%%#*##**==++=:::=%@@@@@@@@@@@@
-***********###*::-:........:........:::::::-----====+===*++===++==++--===+*+******##*****+******+*++==++++++++*********###*****###%%%%%%%#%%*###**+==-:::+@@@@@@@@@@@@@
-***********####-:::.................:::----::---::--=========--==++==----==+***#*******##***#*****++++++++++************####*#####%%%%%%%%##%***##+*+-:::+@@@@@@@@@@@@@
-*********#####%+:::........:........::--------:::.::-------==========+====++*********+**************++++++++*#******#***##########%%%%%##%%%%%##*+**+-:::+@@@@@@@@@@@@@
-********#####%%%-::........:....:..::--------::...:--:-============+++++==++++******+**************+*+**+++++******#*##########%%%%%%%%%#%%%%#####**+=-::+@@@@@@@@@@@@@
-********#####%%%#-::...........:...::::-===+**+=--::-=-=++=++++==+=+==+=+++************************++++**++++**##*****############%%##%%%%%%%%#*#***+=-:-*@@@@@@@@@@@@@
-*******######%%%%+.:...........:::.::--=+=+++*#%%%%%%%%###********++==#####%#######**##*#***######**+++++++++**##*****###########%%%%%%%%%###%###*##*+-::+@@@@@@@@@@@@@
-*******#####%%%%%%=................::-=======++**##########%%%%%%%#*##%##%##########%%%%%%%%%%@@@%#*+++++++++***##****##########%%%%%%%%%%%###%%####*+=::+@@@@@@@@@@@@@
-*******#####%%%%%%#-...............::-====-==-==++****#*##########%%%%%%%%%%%%%%%%%@@%@%%%@@@@@@%%#*+++===+++++*##***##########%%%%%%%%%%%%%%%%%#%%##+--:+%@@@@@@@@@@@@
-******#######%%%%##*-..............:-====--+=-:-=========+++**+*****+*****#########%%###############*========++**#############%%%%%%%%%%%%%%%%%%%%%%#*=::=%@@@@@@@@@@@@
-******######%%%%%##*+:.............::-========----=====================+++++*+*****#***#############*===---==++**###########%%%%%%%%%%%%%%%%%%%%%%%%#*=-:+%@@@@@@@@@@@@
-*****######%%%%%%##*+-:..........:.::---==--==-----=---===-===+*++++++++++*++*+********#########***#*+======++**###########%%%%%@%%%%@%%%%%%%%%@%%%%##+--=%@@@@@@@@@@@@
-******######%%%%##**+-:::....:::::::-----=+==-------=======++++***********+++++++***********#*#*******+====++***###########%%%%%@@@%%%%%%%%%@@@@@@%%##*-:=#@@@@@@@@@@@@
-******######%%%%###*+-...-::::::::::--=======-=------======+++******#*****+++++++***#******#*#********+++++++*+*#########%%%%@%@@@@@@%@@%@@@@@@@@%%%#*+-:-#@@@@@@@@@@@@
-******#######%%%###*+-:...------:::-----========----========++**+********+*+++++++*********************+**++***#########%%%%@@@@@@@@@@@@@@@@@@@@%%%###*-::+@@@@@@@@@@@@
-******########%%###*+=:....:=----:-=----=++================++***********###**++++++++++******************+******###%%###%%%@@@@@@@@%@@@@@@@@@@@%%%###*+-::=#@@@@@@@@@@@
-******#############**=-.....-*==---=---==+++++++++========+++****+*+*****##*****+++++++*****************+*****#####%%%%%%%@@@@@@@@@@@@@@@@@@@%%%#####*+=-::=#@@@@@@@@@@
-*******############**+=:....-**++======+*+++++++=========*++*****++=+*+**+***********+**************##****######%%%%%%%%%%@@@@@@@%%@@@@@@@@%%%#######*==::::=#%%%%%%%@@
-********###########***+-:...-*+=++====++++*+++++==+==+++***+*+++++++*+++++*****#****#*******************######%%%%%%%%%%%@@@@@@@@@@@@@@@@@%%#########*++-:::-+#%%%%%%%%
-*********###########***+=:..:**=+++++++***+++++++==+=+++***++++++++=++=******#*#######*******************####%%%%%%%%@@@@@@@@@@@@@@@@@@@%%############+==-:::=+#%%%%%%%
-+**********###***#####***=-:.*#+=+*********++++++++==+++***++===-===+++*******#####********************+**##%%%%%%%%%%%%@@@@@@@@@@@@@@%%#############*++=--:::=+#%%%%%%
-++*****************###****+=-*#*+++*********++++++=+++*****++==--=+==++*******#####*****+***********####*##%%%%%%%%%%%@@@@@@@@@@@@@@%################**++=-----=+#%%%%%
-+++************************+=##*++*****##**+**++++++++*****+++=---=+*+****##***######*********#****######%%%%%%%%%@%%%@@@@@@@@@@@%%##***##****###*##**+++=-:---==+*#%%@
-++++************************+##*******####******++++*******+++**+.=+*********###########*****###########%%%%%%@%%%%@@@@@@@@@@@@%####**####**########*****+=---====+*%%@
-++++++***********************##*********####********++**#****+++**++**####***##############**##*###%%###%%%%%@@@@@@@@@@@@@@@@@%#***#****##***#######***#**==-==+++++*#@
-+++++++*+++++++++************##*****#########*****++******#**********#########*####################%%%%%%@@%%@@@@@@@@@@@@@@%%%%#***#****##**######%######*++++*****++*%
-++++++++++++++++++*+*********##********######%##*#####******##*****####%%#####################%####%#%%%%@@@@@@@@@@@@@@@%%%#########**####*#######%##*#********#####*+*
-**+++*+++++++++++++++++******##***********#####%#*#########***########**#######*###%%####%%%%%%%%%%%##%%@@@@@@@@@@@@@@%%%###########**####*######%%%#######*#*##%%%###*
-%}
+fprintf("Cruise thrust is %.4f lbf\n", TCruise * 0.224809); % N to lbf
 
 % Get max speed capability
 % Can assume will be at highest RPM
@@ -467,7 +346,7 @@ fprintf("Max thrust is %.2f lbf\n", TMax * 0.224809); % N to lbf
 DF = 1.2; % design factor for required capacity of power plant
 tMission = 5 * 60; % min to s
 % Get power required to cruise
-PShaftArrayValidCruise = PShaftArray(:, flagHasNonzero);
+PShaftArrayValidCruise = PShaftArray(:, maskHasNonzero);
 % Calculates total, so already accounts for number of motors/propellers.
 % Account for DF and tMission later.
 PShaftCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), PShaftArrayValidCruise(sub2ind(size(PShaftArrayValidCruise), rowIdx, 1:numel(rowIdx))), vCruise);
@@ -595,58 +474,7 @@ fprintf("Endurance is %.1f min\n", enduranceNominal);
 
 %% NO PAYLOAD (LOWER WEIGHT)
 
-%{
-   .:   .:   -  .      .   + . +  =. :.  *    :   .  =                -         -   .  .    -.   :.    +   .      -    -    . :    +      
-==+#%:#=#%=+=@:+#*#:+#*%:#-@=#+@==@#=%#*-@:#+*%++=@+ @+* .%@= *+#% *=-@ *+%+==++@.**#*=%*=*-#%-*=%%=+=+@-+*#+++**-@*+*=@***:%-%**--@+***+ 
-==+#%.#=#%=+=@.=*+*.+##%:#-@=#+@==@*=%#*-@-#+*%++=@+ @*# .*@+ +*## +=-@ :-*-.:=+@.*#%#=%#-*-*%-*=%#-+=+@-+*#++***-@*+*=@*+*:%-%**-=@+***+ 
-:#-**+%-#@*+=@#-*%#:*=#@.*-@+**@-=@#+*=*#@==**@++-@= %*@ .@**.=*=@:   :#@###+::.*=++.@=%#:**=@+:=#%+*=+@-=#@=-*+#.%%=#-@#*+:@++*%.=@%++## 
-:#-#*+%=*%+==@*-*%#.*=#@.*-@***@-=@#+#+**@==**@++-@= %=@: @**:=-.-=@@@@@@@*%@@@@@:-*:@=%#.*+-%+-+%@*#+=@==*%+-#+%.%%=#-%#*+-%++*%==%%++*# 
-.%++**%:#%*=*%*-=%#-*=*@ **@%.%@:+@#+**+#@+=**@++=@* %=@= @=*.:-%@@@@#%@@@@@@@@@@@=  *.%%-+*-*%:**%+++=@*:+@#-+**:%@-**+#+*+##==#+-%@*+** 
-.#+=**%-###-*#%:=%#:++*@.*+%@.%@:+#%+**+*%*=+*@*+-@# *=@- %** .@@#==*@@@#++***%*@@@@@@ -*-=*-*@.#*%*=*-@*:+%*-=**-#@-+*+@+*-##+=#*-%%+**# 
-.#+=**%:##%-+#@:=##:*+*@.*=#@-%@=**%+*++*%*+++@#=:@% ++@+ @%-.@@          ==-:-:**#@@@@#%-=*-*@.**%==+-@%:=#+-=**-*%-+*+@+*-#*==#+=@%-**# 
-:%+=**@=#@#:=#@:-#@ +*-@ *+#@:@**-@#=**%*@+-#=@%=:%*  @%+.+# @@            :+*#*#*+#@@@@=.-%**@:*@**+*-@#-*@*==*#+*%=**+%=*=##*+*==%#+#*% 
-.#++#*%-#%#-=#@:-#@ +*=@ *+#@:@*#-@#+#+#+@+-#=@%==%+- @#*:+=*@= :   .....-*=--+*#%@@@@%@@:-*==@-=%#++*-%%:*@*==*#=*@-=*+%=*=#%+=#++@%++*# 
- #++#=#:*##:=#@:-#@ =*=@ ++#@:@*#-@%+#+**@*-#=@%=-*== #**-+:@@  .         .+%#**###%@@@@@:=+-=@+-*@++*-%@:+#*-=**=*@:-#+%=#=*@=-%**@#+-+# 
-.*#:@=#=*#%-=*@=:*@ +**@-#**@:@%+=*%==++#%+=*-%#--@*= #+*==:@# @@=* .  -@@@:.*@@@%=*@@@@@:-*+=@==*@*-#:%@:=%#=-*#-*@--#+@-%-*%*=#+-%@***%.
-:##:%=#-**%==#@=-#@ +#-@+**+@.%@*+@@%##+#@#+#+@%+-++@+%*@#=+@@#: .@@+ :@@@*@@@@+*#%#%@@@@#.%-+@==*%#-#.%@:=%*=-*#-*@++=+@-%-+%*+#*-@@*++# 
-:*#.%+%-*%%-+#@--+@ +#-@#*+*@.@#+@* -*#=*@@@@@@@@@@@#:##@*=*@@:@@@+  =@@:    =*:.:+%*@@%@@ @-*%+-*%%-#.#@:=##=-*#-*@++=+@-%-+#*=#*=%@*+*#.
-.*%.%+%=#@#==#@+*+@ %@-@===*@-@#++   #@#-.     @   @@*%=%--%-@        @@-#.    :+%@%@%##@@ %==#*-*%%-#.#@==**=-*#-*%+=++@-%-*#%-*+=%%*++* 
-.*%.%+%=#@#-=*%+*+@ #%=@*+=*@-@+-#@@@@@@@@@:  #@   %  .@@:-@=%     :@#@@@#    *%*%@#%%%@@# #=-@#=#%%-#:#@=-**+-#%=#@*=++@-%-*#%=#+=%%*=+* 
-.## %#++*@+--+@+-+@ +#-@=++**+%#++#@*:++=@@@@  @+ =@% . @-@@#@:+     : :@*   *%%-###%%%#@--#+:%#=+%%=*-+@*:#+=-=#.+@=+*=@=**=##+*++%@%**%.
-.## %#++*@*=-*@*-*@ +%-@+++##+@*+++@%*%+.== ..:@+ -%= .-@@        +*     +@*+*:+=@#%#@@%*=-#+-%#==%%=+-*@*:#*=-+%:*@=+*=@=**=##+*++#%#++#.
-.%# %#==+%*==*@*-*@.+%=@-+=##*@*+=+%+=@@       @*  #= +=@%@@@@@@#+:.-*@@@@ =@*  =@#@@@%*++-#+-%#==@%-+-*@*:#+=-+%:*@=+*-@-++=##+*=+#%*++%.
- *@:#==**%#-:+@--*%.@*-@@@@@@@@-%+%%@=##@@    .@@  @  *@@%@@@@@@@@@@@-     - :.+#%%@%%@#+. -+*+*+-#@=*--%#-*#+-+@.#@+**=@=*+*=@=*++*%%+*# 
- *@:#+***%%--+@*:%% *@@:%    =@@@-##%+#@.  .@@@@@#@@%=@@##@@@%%@@%##@@@@@@#@=**#@@%%@@@@@@@@#=+#*=@%-*+=@#-#*+-+@.#@=+*=@=*+*=@=*++*%%+*# 
- *@.#*+*#%%==*@@.@@:+@#        =@=#%@=*@.      @@@@@@@@@@@@%@%%@%@@@%%%#%@@@*#%%%@@@@@#      ::*+=#*:=-:%+ -:: :* -*-=--#:=-=-#:-::*%%++#.
- +@ *#=*####-=@@@@% @@@       =*@-=+@*=*@@@:+  @@*#%%@@#*###%%@@@%@%%@@@%@%@%%%%@%   .   =++*##*##*%@%#=@@%#%#@@@@#@@@%%%%%%%@%%@@--**=+# 
-.=@ ##=*##%.#+      :   +       @+##@#+*@*@@@@%@%---:. .+#*%@@@@@@%%@%@%@@@%@@@**@@@@@- @@@@%#*#%%#*#%%##%@@@@@%#%@@%#%#%%%%%+#@@#@@@%+*# 
-:#@=*%+#%*%=++@@@@@ @@@@   @@@@@@*-*@#***%+=%*+#%=.=+#@@@@@@@@@%%@@@@%#%%%%%%%%@@%%%*@@%-*@@#%@%####%%%%@%%%%#%@%%#%##%########***#*#@@== 
-.*@-+%+*##%=+=%% %@ -%@     #  =%* #@#+*#%*=#++%@*:%@@+       +%*####%@%%%@@%%@@%%@@%@@%%*=#@%%%%###%%%#%%%%%@@@@@@@@%@%#######%##%##@@%* 
-.*%-+@=+%%%=+=%# @= .%@-@  :#:@*=@@%@#+*#@*=%**#@#@@      %.:  @@@#**@@%%#@@@%@@%%@%%%%#@=###@%@@@@%%@@@@@%%#@%#*%#@@@%@%%########%#%%@@= 
-:#@==@++*%@+=*%@-@=       @@+=@@@% +%%*+*%=+#==@@%   ::@#:*:= @@ .@@@%+#@@#%@@@@@@@@%%%%@=###@%%%%%@@%%%%%%%%#@@*-.  .=+*##*#%#%%@%%@@@@= 
-.#@==%**##@+#=@ #@% @@@+.       =*%@@%**%%=+#@%@  .%  .*=    -@-    @@@@@@@@@@@@%%@%@@@@@+%%%@@@@@@@%@%@%%%%#@@@%%@@=   -@@#%%#%#%##%@@@= 
-.#@=+%####*.#-@:@       @      %@* -@@=-@#-+@@@   ** --*@+.* @@ @@:     @@@@@@@@@@@@%@@@##%##@@@@@@@@@%@%%%##@@@@@@@@@@@= :*#####%##%@@@= 
-.#@-=%:**%#=*=+*:@@@@@@@.  @@@: ##*-#@==@@:#@#  *-@#:. #%    @=    -*%=      #@@@@@@@@*%@%@@@%##%@@%@@@@@@@@%@@@%@@@@@@@%#%@#####%@@#@@@: 
-.*%-=#+#=@+==-@=-=+ +@:+@:@@@@@%@-++@@*=@#:@::%:--*+=- ##    @. *.     @* *  @  %.%@@@@@@@@#@@@@@@@@@%%@%%@%#@@@@@@@%%%@@%+-###%##@@#@@@: 
-.#@-+*+#=@+:+.@+=***@%@  *@@@%##**=+#@*:@##%  @#*@#--: :@    @=  =*:  -+ @   #  +        -@@*+-=*%@%@@@@@@@%%@@@@%@@@@@%@@@@%@%%%%@##@@@= 
-.#@-+#+#=@*-*:@#=*#-=#@   %%@%%%%*++%@#:@#*=  =+=%#-::  @+   @@   --. - +*   #  @@  *@%#* .#@@%%#*+#%@@%%@%%%@%%%%@@@@@@@@@@*###%#@#%@@@+ 
-.#@-=#+%+@#+=*%#:=#=#+@   #@@=%%%*++#@*:@@. #%+*%+@. :+ .+*   @*   -=  =@ - == .@%  *@#*%%=-*%%#%%#%#%@@#%@@@@%@@%@@@@@@@@@@#%%@%%%##@@@% 
-:*@=-*#%-@@*%*#****=+%@=  .@@*###+-=@@*##.+*+%##*%%   *   -=- .@#   -: @: * =  @@@  +**-*@++#%@%##*%%%@%%%%@%@@@@@%%%%%@@@@@#%###%##%@@@* 
-.*@***#%-@+:+=**+++=*%@# :@%@@%@@#***@@=::+####**#@+  .*=      :#-  %@+@. =    @@:  ##*:=%##+*#*#%@%%%@%%%%@%@@@%@@@@@%@@@@@@@@@@@%%%@@@# 
-.=*  :-= %  . ::.   .*%-   :%#*@@*-+@@-.*###%######@@    =    : :#+..    -:   :@@   #**:-=%@+#%##*###%%%@@@@%@@@%@@@@@%@@@@@@@@@%@@@@%@@# 
-@@@@@@@@@@@@@@@@@@@@@@@    -*@%#*%%+--+#@%%####**=-*@@@@#@##-    :+==   ::-   @@@   %@@. *@%%##=#@%#%%%%%%@%%@@@%@@@@@%@%@@@@@@@%#%%%%@@@ 
-**-:.   :=+%@@@@@@@@@#@=    -#%%@%#=@@@%%%%%###**#%@=  ..=**=       --=  .   =@@:  .@@@  -@@*#@=+@@#%%%%%%@%%@@@%@@@@@%@%@@@%@%%@%@%%@%@@ 
-*%%@@@@@@@@@@@@@@@@@@@@#    :*###%@@@@#**#*##*+=+-@= *@@@@@@@@@+             @@@   .*@@   @@*%@:=#@%#%@%@%@%%@@@@@@@@@%@%@@@@@%%%%@@@@%@# 
-%@@@@@@@@#@@@@@@@@@@#@@@    .##@%#%%@@####*#**%%+@@.#@@@@%@**+@@@@.:*@**=   *@@    +#%@   @@#%%++=@@#*#%@%@@@%%@@@@@@@%@%%%%%%%%%%%@@@%@= 
-*%@%%@@@#*@@@@@@@@@@@@@@    .*+@##%#%@#*##*#*=.+@@ -@@##**#+-+-*@@@       :*=%    =%%@@-  @@#*@%* *@@#**%#%@@%%%%%%%@@%@@@@@#@@%%%@@@@%@= 
-#@@@%%@#*@@@@@@%@@@%@%@@=   .*@@@@*##@%+#++*#@*@@:=@@+-+**=**++=+@@@@@#@@@@@#+*#@@@@@+   :@@+%%%*-:%@@##%%@@%@@@@@@@@@%@@@@@#%##%#%%@%@@+ 
-#@@@@%@#*@@@@@@#@@@@@@@@@       -%@++@%+#*##**@@= @@+:=-===++++*=+@@@* %+%*=*#%@#.      #@@#+*%@#+-#@@%+%%@@%@@@@@@@@%%@@@@@#%#%##%%@@@@* 
-#@@@%%@#*@@@@@@@@@%*@+@@@: @##.   @%%@%=*%%%%+@% +++=-++=-*+-=+*-:@@@@     -*@@@@@%%#@@@@#=.*+*@@*:-%@@**#@%#@@@@@@@@@%@@@@@##*###%%@@@@* 
-#%%%%@##%@@@@@@@@@@@@@@@: -#%@#@ @@@@%#*%#%%@*@ #%++=-+-:%*:-:=#+:@@@@- -@@         :-=+%*@@@+##@@*:*@@@%#@@%@%@%%%%%%%@%@%@@@%@@@@%%%@@= 
-#@@@%@@%@%@%%%%@@@@@@@   =*:.=++ @@@*++*@@%@@@  %*++=--.-@@+#*#%#=:@@%@@@  +@@@@@@@@@@@@@*. #@##@@@--*@@@#*@@@%@%%@@@@@%%@%%#@@%#%@@@@@@+ 
-#@@@@@@@@@@@@@@@@@@@*   -  :+=+- @@@%%@@@@@@@@ +:*:-==@##@*-*#*++%.+@@@@@@@@#@@%@@%%@@@@@@@@#@@@@@%%+*@@@*=%@@%@@%@@@@@%%%%%@#*#@#%%@@@%+.
--++*******---::.=-               @%%####%#%@@            ++        :@@+@*%*@@%%%%%%%#*#%*%@@.    =%%+..#@*=*%@#####%%%%%%%**++++++**#%#-. 
-%}
+
 
 % %% OUTPUT / CHECK VALUES
 % fprintf('\n--- Summary ---\n---------------\n');
@@ -656,7 +484,7 @@ fprintf("Endurance is %.1f min\n", enduranceNominal);
 % fprintf('Airfoil AoA Range: %.2f to %.2f deg\n', min(alphaDataPoscl) * 180 / pi, max(alphaDataPoscl) * 180 / pi);
 % fprintf('Airfoil cd Range: %.5f to %.5f\n', min(cdDataPoscl), max(cdDataPoscl));
 
-fprintf("<strong>---------- Problem # ----------</strong>\n\n");
+fprintf("\n<strong>---------- Problem # ----------</strong>\n\n");
 
     %% Part B
 fprintf("\n<strong>Part #</strong>\n");

@@ -10,6 +10,8 @@
 % -------------------------------------------------------------------------
 classdef PerformanceUtils
     properties (Constant)
+        ft_per_m = 3.281;   % ft/m, same factor used in flightEnvelopeSizer.m
+        N_per_lbf = 4.448;  % N/lbf, same factor used in flightEnvelopeSizer.m
     end
 
     methods (Static)
@@ -60,26 +62,48 @@ classdef PerformanceUtils
             [RPMs, order] = sort(RPMs);
             blockNames = blockNames(order);
 
-            % Thrust and shaft power each RPM block gives at this speed
+            % Thrust and shaft power each RPM block gives at this speed, plus
+            % the speed where each block's thrust reaches zero (same definition
+            % as thrustPowerAvailable) and the shaft power there
             TBlock = nan(size(RPMs));
             PBlock = nan(size(RPMs));
+            vZeroT = nan(size(RPMs));
+            PZeroT = nan(size(RPMs));
             for k = 1:numel(RPMs)
                 blk = bcData.(blockNames(k));
                 TBlock(k) = interp1(blk.v, blk.T, v);
                 PBlock(k) = interp1(blk.v, blk.P, v);
+                [~, iZero] = min(blk.T(blk.T >= 0));
+                vZeroT(k) = blk.v(iZero);
+                PZeroT(k) = blk.P(iZero);
             end
-            valid = ~isnan(TBlock) & ~isnan(PBlock);
+            % Blocks at or past their zero-thrust speed at v aren't usable
+            valid = ~isnan(TBlock) & ~isnan(PBlock) & TBlock >= 0;
 
-            % Required prop thrust per motor, before losses
             TPerMotor = TReq / args.numMotors / (1 - args.thrustLossFraction);
 
-            % Need at least 2 blocks to interpolate, and TPerMotor inside range
-            if nnz(valid) < 2 || TPerMotor < min(TBlock(valid)) || TPerMotor > max(TBlock(valid))
+            RPMTab = RPMs(valid);
+            TTab = TBlock(valid);
+            PTab = PBlock(valid);
+            % The highest-RPM block that's out of range at v makes ~0 thrust
+            % there. Anchor the table at 0 N, at the RPM (and shaft power)
+            % interpolated between that block and the lowest usable block
+            lo = find(~valid, 1, "last");
+            if ~isempty(lo) && lo < numel(RPMs) && valid(lo + 1)
+                frac = (v - vZeroT(lo)) / (vZeroT(lo + 1) - vZeroT(lo));
+                RPMTab = [RPMs(lo) + frac * (RPMs(lo + 1) - RPMs(lo)); RPMTab];
+                TTab = [0; TTab];
+                PTab = [PZeroT(lo) + frac * (PZeroT(lo + 1) - PZeroT(lo)); PTab];
+            end
+
+            % Need at least 2 points to interpolate, and TPerMotor inside range
+            if numel(TTab) < 2 || TPerMotor < min(TTab) || TPerMotor > max(TTab)
+                % error("Speed %.2f m/s not reachable at any RPM value for assy with motor %s, prop. %s, and battery config. %s", v, assy.motor.name, assy.propeller.name, bc);
                 return;
             end
 
-            RPM = interp1(TBlock(valid), RPMs(valid), TPerMotor);
-            PShaftPerMotor = interp1(RPMs(valid), PBlock(valid), RPM);
+            RPM = interp1(TTab, RPMTab, TPerMotor);
+            PShaftPerMotor = interp1(RPMTab, PTab, RPM);
 
             % Motor model, same as flightEnvelopeSizer's cruise block
             motor = assy.motor;
@@ -144,6 +168,212 @@ classdef PerformanceUtils
             PPeak = sum(P(alwaysOn));
             if any(active)
                 PPeak = PPeak + max(P(active));
+            end
+        end
+
+        function [a, CLmax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
+        % Finite-wing lift curve slope and maximum CL. Independent of weight.
+        % -----------------------------------------------------------------
+        % Arguments (angles in rad, slopes in 1/rad)
+        %   a0       = 2D lift curve slope, 1/rad
+        %   e        = Oswald efficiency factor
+        %   AR       = aspect ratio
+        %   alphaMax = max angle of attack in the airfoil data, rad
+        %   alpha_L0 = zero-lift angle of attack, rad
+        % Returns
+        %   a     = finite-wing lift curve slope, 1/rad
+        %   CLmax = CL at alphaMax
+        % -----------------------------------------------------------------
+            a = a0 / (1 + a0 / (pi * e * AR));
+            CLmax = a .* (alphaMax - alpha_L0);
+        end
+
+        function vstall = stallSpeed(W, rho, S, CLmax)
+        % Speed at CLmax where L = W (level flight).
+        % -----------------------------------------------------------------
+        % Arguments (SI)
+        %   W = weight, N
+        %   rho = air density, kg/m^3
+        %   S = planform area, m^2
+        %   CLmax = max lift coefficient
+        % Returns
+        %   vstall = stall speed, m/s
+        % -----------------------------------------------------------------
+            vstall = sqrt(2 .* W ./ (rho .* S .* CLmax));
+        end
+
+        function available = thrustPowerAvailable(assy, bc, vMin, vCount, args)
+        % Thrust and power available from the motor-prop assembly, swept
+        % over speed for every RPM block in the assembly's performance data.
+        % For each RPM block, speeds run from vMin to the speed at which
+        % that block's prop makes no more (nonnegative) thrust. A block
+        % whose max speed is below vMin is skipped (valid = false, and its
+        % columns are NaN). Thrust and power are totals across all motors.
+        % -----------------------------------------------------------------
+        % Arguments
+        %   assy   = MotorPropAssy (scalar)
+        %   bc     = battery config field name, e.g. "Battery3S"
+        %   vMin   = lowest speed to sweep, m/s (usually stall speed)
+        %   vCount = number of speeds per RPM block
+        %   numMotors = number of motors, default 2
+        %   thrustLossFraction = installed thrust losses, fraction of prop
+        %       thrust lost, default 0
+        % Returns struct with fields (RPMBlockCount = number of RPM blocks)
+        %   blockNames (RPMBlockCount x 1 string), RPM (1 x RPMBlockCount), valid (1 x RPMBlockCount logical),
+        %   vpropmax (1 x RPMBlockCount, m/s), v (vCount x RPMBlockCount, m/s), T (N), PShaft (W),
+        %   Pe (propeller efficiency), PA (power available = T.*v, W)
+        % -----------------------------------------------------------------
+            arguments
+                assy (1,1) MotorPropAssy
+                bc (1,1) string
+                vMin (1,1) double
+                vCount (1,1) double {mustBeInteger, mustBePositive}
+                args.numMotors (1,1) double = 2
+                args.thrustLossFraction (1,1) double = 0
+            end
+
+            bcData = assy.perfData.(bc);
+            fields = string(fieldnames(bcData));
+            blockNames = fields(startsWith(fields, "RPM") & fields ~= "RPMmax");
+            RPMBlockCount = numel(blockNames);
+
+            RPM = zeros(1, RPMBlockCount);
+            vpropmax = zeros(1, RPMBlockCount);
+            valid = false(1, RPMBlockCount);
+            v = nan(vCount, RPMBlockCount);
+            T = nan(vCount, RPMBlockCount);
+            PShaft = nan(vCount, RPMBlockCount);
+            Pe = nan(vCount, RPMBlockCount);
+
+            for k = 1:RPMBlockCount
+                blk = bcData.(blockNames(k));
+                RPM(k) = str2double(erase(blockNames(k), "RPM"));
+                % Speed at which prop can provide no more thrust. Values
+                % near end of array might be negative, chop them off. Can
+                % assume only the end of the array gets chopped
+                posThrustMask = blk.T >= 0;
+                [~, vpropmaxIdx] = min(blk.T(posThrustMask));
+                vpropmax(k) = blk.v(vpropmaxIdx);
+                % Can't sweep if stall speed is above this block's max speed
+                if vMin > vpropmax(k)
+                    continue;
+                end
+                valid(k) = true;
+                v(:, k) = linspace(vMin, vpropmax(k), vCount)';
+                T(:, k) = interp1(blk.v, blk.T, v(:, k));
+                PShaft(:, k) = interp1(blk.v, blk.P, v(:, k));
+                Pe(:, k) = interp1(blk.v, blk.Pe, v(:, k));
+            end
+
+            % Apply losses and number of motors
+            T = T * args.numMotors * (1 - args.thrustLossFraction);
+            PShaft = PShaft * args.numMotors;
+
+            available = struct("blockNames", blockNames, "RPM", RPM, "valid", valid, ...
+                "vpropmax", vpropmax, "v", v, "T", T, "PShaft", PShaft, ...
+                "Pe", Pe, "PA", T .* v);
+        end
+
+        function req = thrustPowerRequired(v, geom, rho, a, alpha_L0)
+        % Thrust and power required for level flight at each speed in v
+        % (any array shape, NaN stays NaN). Uses L = W to get CL, then
+        % drag from a parabolic drag polar, CD = CD0 + CL^2 / (pi*e*AR),
+        % where CD0 is the parasite drag coefficient. Trim angle of attack
+        % is also returned, from the finite-wing lift curve slope.
+        % -----------------------------------------------------------------
+        % Arguments (SI, angles in rad)
+        %   v        = speeds, m/s
+        %   geom     = geometry struct in SI, with fields
+        %       W (weight, N), S (planform area, m^2), CD0, e (Oswald
+        %       efficiency factor), AR (aspect ratio)
+        %       Pass a copy with W set to the weight of the case being run
+        %   rho      = air density, kg/m^3
+        %   a        = finite-wing lift curve slope, 1/rad
+        %   alpha_L0 = zero-lift angle of attack, rad
+        % Returns struct, each field the same shape as v:
+        %   q (Pa), CL, alphaTrim (rad), CD, D (N), TR (N, = D), PR (W)
+        % -----------------------------------------------------------------
+            q = 0.5 .* rho .* v.^2;
+            W = geom.W;
+            S = geom.S;
+            CL = W ./ q ./ S;
+            alphaTrim = CL ./ a + alpha_L0;
+            CD0 = geom.CD0;
+            e = geom.e;
+            AR = geom.AR;
+            CD = CD0 + CL.^2 ./ (pi .* e .* AR);
+            D = q .* CD .* S;
+            req = struct("q", q, "CL", CL, "alphaTrim", alphaTrim, "CD", CD, ...
+                "D", D, "TR", D, "PR", D .* v);
+        end
+
+        function excess = excessThrustPower(available, req)
+        % Excess thrust and power (available minus required). Negative
+        % values are set to 0 for visualization convenience in surf plots.
+        % available and req must come from the same speed array.
+        % Returns struct with fields T (N) and P (W)
+        % -----------------------------------------------------------------
+            T = available.T - req.TR;
+            T(T < 0) = 0;
+            P = available.PA - req.PR;
+            P(P < 0) = 0;
+            excess = struct("T", T, "P", P);
+        end
+
+        function plotExcess(weightCases, args)
+        % Surface plots of excess thrust and excess power vs speed and RPM.
+        % One figure each for thrust and power, all weightCases overlaid.
+        % -----------------------------------------------------------------
+        % Arguments
+        %   weightCases = struct array with fields name, available, excess (as built
+        %       from thrustPowerAvailable and excessThrustPower)
+        %   speedUnit = "m/s" (default) or "ft/s" for the speed axis
+        % -----------------------------------------------------------------
+            arguments
+                weightCases struct
+                args.speedUnit (1,1) string {mustBeMember(args.speedUnit, ["m/s", "ft/s"])} = "m/s"
+            end
+
+            if args.speedUnit == "ft/s"
+                vScale = PerformanceUtils.ft_per_m;
+            else
+                vScale = 1;
+            end
+            multiple = numel(weightCases) > 1;
+            colors = lines(numel(weightCases));
+
+            figTSurf = figure();
+            axTSurf = axes(figTSurf);
+            figPSurf = figure();
+            axPSurf = axes(figPSurf);
+            for ax = [axTSurf, axPSurf]
+                grid(ax, "on");
+                hold(ax, "on");
+                view(ax, 3);
+                xlabel(ax, "v, " + args.speedUnit);
+                ylabel(ax, "RPM");
+            end
+            zlabel(axTSurf, "TA - TR, N");
+            title(axTSurf, "Excess Thrust vs RPM, v");
+            zlabel(axPSurf, "PA - PR, W");
+            title(axPSurf, "Excess Power vs RPM, v");
+
+            for c = 1:numel(weightCases)
+                valid = weightCases(c).available.valid;
+                if ~any(valid)
+                    continue;
+                end
+                vPlot = weightCases(c).available.v(:, valid) * vScale;
+                RPMMesh = repmat(weightCases(c).available.RPM(valid), size(vPlot, 1), 1);
+                sT = surf(axTSurf, vPlot, RPMMesh, weightCases(c).excess.T(:, valid), "DisplayName", weightCases(c).name);
+                sP = surf(axPSurf, vPlot, RPMMesh, weightCases(c).excess.P(:, valid), "DisplayName", weightCases(c).name);
+                if multiple
+                    set([sT, sP], "FaceColor", colors(c, :), "FaceAlpha", 0.6);
+                end
+            end
+            if multiple
+                legend(axTSurf, "show");
+                legend(axPSurf, "show");
             end
         end
 
