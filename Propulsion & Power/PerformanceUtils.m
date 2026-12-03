@@ -192,7 +192,7 @@ classdef PerformanceUtils
             alphaMax = max(airfoil.c_l.alpha) ./ 180 .* pi;
             alpha_L0 = airfoil.alpha_L0 ./ 180 .* pi;
             liftCurveData.a = a0 / (1 + a0 / (pi * e * AR));
-            liftCurveData.CLmax = liftCurveData.a .* (alphaMax - alpha_L0);
+            liftCurveData.CLmax = a0 .* (alphaMax - alpha_L0);
         end
 
         function vstall = stallSpeed(W, rho, S, CLmax)

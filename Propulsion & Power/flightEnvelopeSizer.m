@@ -317,6 +317,7 @@ else
 end
 
 for ic = 1:numel(weightCases)
+    thisWeightCaseName = weightCaseResults(ic).name;
     % The sections below for different modes still use the
     % earlier variable names, for the payload case, in ft/s, N, and W. Unpack
     % each case into those names, keeping only the RPM columns that were valid
@@ -342,19 +343,13 @@ for ic = 1:numel(weightCases)
     TExcessArray = propResults.excess.T(:, maskValidRPM); % N
     PExcessArray = propResults.excess.P(:, maskValidRPM); % W
     %% 6i) Takeoff Speed & Thrust Analysis
+    fprintf("\n<strong>Takeoff Analysis (%s)</strong>\n", thisWeightCaseName);
     
     %% 6ii) Climb Speed & Thrust Analysis
-    
+    fprintf("\n<strong>Climb Analysis (%s)</strong>\n", thisWeightCaseName);
+
     %% 6iii) Cruise Speed & Thrust Analysis
-    % Cruise speed evaluation
-    % Find alpha for max cl/cd - maximizes range, min thrust required
-    CLCruise = sqrt(pi .* e .* AR .* CD0);
-    [~, alphaCruiseIdx] = max(clDataPoscl ./ cdDataPoscl);
-    alphaCruise = CLCruise ./ a + alpha_L0;
-    % alphaCruise = alphaDataPoscl(alphaCruiseIdx);
-    % CLCruise = a0 * (alphaCruise - alpha_L0);
-    vCruise = sqrt(W * 2 / rho / CLCruise / S);
-    fprintf("Cruise speed is %.2f ft/s, cruise angle of attack is %.2f degrees\n", vCruise, alphaCruise * 180 / pi);
+    fprintf("\n<strong>Cruise Analysis (%s)</strong>\n", thisWeightCaseName);
     % Besides level flight, cruise is also at zero acceleration. Find at what
     % RPM this vcruise value is close to the speed at which TExcess becomes
     % zero
@@ -362,8 +357,6 @@ for ic = 1:numel(weightCases)
     % values reach 0
     % Can assume all columns will eventually reach zero
     [~, rowIdx] = max(TExcessArray == 0, [], 1);
-    maskHasNonzero = TExcessArray(1, :) > 0;
-    rowIdx = rowIdx(maskHasNonzero);
     % First argument, vArray with the complicated index, it just finds what
     % number element in vArray, from 1 through the total number of elements in
     % vArray, each index in rowIdx corresponds to. The index values in rowIdx
@@ -375,13 +368,72 @@ for ic = 1:numel(weightCases)
     % Also, only look at vArray's columns that actually contain a max speed
     % higher than vcruise. Make a temporary vArray for this that ignores those
     % invalid columns
+    maskHasNonzero = TExcessArray(1, :) > 0;
+    rowIdx = rowIdx(maskHasNonzero);
     vArrayValidCruise = vArray(:, maskHasNonzero);
-    RPMCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), RPMArray(maskHasNonzero), vCruise);
-    fprintf("RPM for cruise speed %.2f ft/s is %.0f\n", vCruise, RPMCruise);
-    % Can also find cruise thrust
+    % Secondly, can find cruise thrust. Filter the valid values for this
+    % array too
     TAArrayValidCruise = TAArray(:, maskHasNonzero);
-    TCruise = interp1(vArrayValidCruise(sub2ind(size(vArrayValidCruise), rowIdx, 1:numel(rowIdx))), TAArrayValidCruise(sub2ind(size(TAArrayValidCruise), rowIdx, 1:numel(rowIdx))), vCruise);
-    fprintf("Cruise thrust is %.4f lbf\n", TCruise * 0.224809); % N to lbf
+    % Hold onto these valid speed and TExcess values- they're independent
+    % of cruise speed. Find cruise speed- below are two methods. Will need
+    % to find RPM and thrust for each
+
+    % Method 1: Find alpha for max cl/cd - maximizes range, min thrust required
+    % Can use this equation
+    CLCruise = sqrt(pi .* e .* AR .* CD0);
+    % and find alphaCruise effective and geometric from it
+    alphaCruiseEff = CLCruise ./ a0 + alpha_L0;
+    alphaCruiseGeo = CLCruise ./ a + alpha_L0;
+    vCruise = sqrt(W * 2 / rho / CLCruise / S);
+    % Find ratio of cruise to stall speed
+    cruiseToStallRatio = vCruise ./ vStall;
+    % Get required thrust via drag
+    CDCruise = CD0 + CLCruise.^2 ./ (pi .* e .* AR);
+    qCruise = 0.5 .* rho .* vCruise.^2;
+    TCruise = CDCruise .* qCruise .* S;
+    % Invoking assumption that there is only one motorPropAssy object and
+    % only one bc
+    PState = PerformanceUtils.powerState(motorPropAssy, bc, vCruise / 3.281, TCruise / 0.224809, esc, numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    RPMCruise = PState.RPM;
+    throttleCruise = PState.throttle;
+    fprintf("For CD0 method,\n" + ...
+            "\tAngle of attack (geometric) = %.2f deg\n" + ...
+            "\tAngle of attack (effective) = %.2f deg\n" + ...
+            "\tCL is %.4f\n" + ...
+            "\tCruise speed = %.2f ft/s\n" + ...
+            "\tCruise/Stall speed = %.3f\n" + ...
+            "\tThrust is %.4f lbf\n" + ...
+            "\tRPMs is %.0f\n" + ...
+            "\tThrottle is %.1f %%\n", alphaCruiseGeo * 180 / pi, alphaCruiseEff * 180 / pi, CLCruise, vCruise, cruiseToStallRatio, TCruise, RPMCruise, throttleCruise * 100); % Convert TCruise from N to lbf
+    
+    % Method 2: Or find CLCruise through effective alpha, where cl/cd is max
+    [clcdMax, alphaCruiseIdx] = max(clDataPoscl ./ cdDataPoscl);
+    % Effective angle of attack
+    alphaCruiseEff = alphaDataPoscl(alphaCruiseIdx);
+    CLCruise = a0 * (alphaCruiseEff - alpha_L0);
+    % Geometric angle of attack
+    alphaCruiseGeo = CLCruise ./ a + alpha_L0;
+    vCruise = sqrt(W * 2 / rho / CLCruise / S);
+    cruiseToStallRatio = vCruise ./ vStall;
+    % Get required thrust via drag
+    CDCruise = CD0 + CLCruise.^2 ./ (pi .* e .* AR);
+    qCruise = 0.5 .* rho .* vCruise.^2;
+    TCruise = CDCruise .* qCruise .* S;
+    % Invoking assumption that there is only one motorPropAssy object and
+    % only one bc
+    PState = PerformanceUtils.powerState(motorPropAssy, bc, vCruise / 3.281, TCruise / 0.224809, esc, numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    RPMCruise = PState.RPM;
+    throttleCruise = PState.throttle;
+    fprintf("For max cl/cd method,\n" + ...
+            "\tCruise angle of attack (geometric) = %.2f deg\n" + ...
+            "\tCruise angle of attack (effective) = %.2f deg\n" + ...
+            "\tCruise CL is %.4f\n" + ...
+            "\tCruise speed = %.2f ft/s\n" + ...
+            "\tMax cl/cd = %.4f\n" + ...
+            "\tCruise/Stall speed = %.3f\n" + ...
+            "\tThrust is %.4f lbf\n" + ...
+            "\tRPMs is %.0f\n" + ...
+            "\tThrottle is %.1f %%\n", alphaCruiseGeo * 180 / pi, alphaCruiseEff * 180 / pi, CLCruise, vCruise, clcdMax, cruiseToStallRatio, TCruise, RPMCruise, throttleCruise * 100); % Convert TCruise from N to lbf
     
     %% 6iv) Max Speed Speed & Thrust Analysis
     % Get max speed capability
