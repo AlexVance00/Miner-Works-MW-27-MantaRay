@@ -3,7 +3,7 @@ Airfoil Data Configs.
 ---------------------
 BEGIN INSTRUCTIONS
 1) Read the variable descriptions below:
-	a_0:			2D lift curve slope,					(1/Degrees)
+	a0:			2D lift curve slope,					(1/Degrees)
 	alpha_L0:		airfoil zero lift angle of attack,			(Degrees)
 	c_d:			2D drag coefficients for various angles of attack	(~)
 	c_l:			2D lift coefficients for various angles of attack	(~)
@@ -34,21 +34,21 @@ exampleVariableName2 = exampleValue
 END INSTRUCTIONS
 %
 \NACA2412\
-a_0 = 0.1009
+a0 = 0.1009
 alpha_L0 = -2.320
 c_d = "NACA2412_c_d.xlsx"
 c_l = "NACA2412_c_l.xlsx"
 \END\
 
 \E210\
-a_0 = 0.1095
+a0 = 0.1095
 alpha_L0 = -5
 c_d = "E210_c_d.xlsx"
 c_l = "E210_c_l.xlsx"
 \END\
 
 \e193r3\
-a_0 = 0.0939
+a0 = 0.0939
 alpha_L0 = -3.25
 c_d = "e193r3_c_d.xlsx"
 c_l = "e193r3_c_l.xlsx"
