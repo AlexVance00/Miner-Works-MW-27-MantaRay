@@ -17,8 +17,8 @@
 %   iii) Cruise
 %   iv) Max speed
 %   v) Banking
-%   vii) Descent
-%   viii) Landing
+%   vi) Descent
+%   vii) Landing
 % 7) Power consumption by system over mission duration
 % 8) Bonus characteristics:
 %   i) Glide ratio and sink rate
