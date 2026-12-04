@@ -64,7 +64,7 @@ close all
 
 %% 0) XFLR5 Parameter Estimations
 % Settable flag for executing this section
-flagEstimateXFLR5Params = true;
+flagEstimateXFLR5Params = false;
 if flagEstimateXFLR5Params
     fprintf("<strong>---------- XFLR5 Parameter Estimations ----------</strong>\n\n");
     % This section aims to estimate Reynold's and Mach numbers for use in XFLR5
@@ -154,7 +154,7 @@ flagApplyThrustLosses = true; % Applies all or no thrust losses
 
 % Flag for making surfplots for excess T and P for payload and no-payload
 % weight cases
-flagMakeExcessSurfPlots = true;
+flagMakeExcessSurfPlots = false;
 
 % Aero source cases. Each entry is one aero model, and section 4 runs every
 % aero model against every weight case. Comment lines in/out to choose what
@@ -196,7 +196,7 @@ durationCruise = 600; % s
 durationMaxSpeed = 30; % s
 % Level turns (Raymer [2])
 nMaxStructural = 3; % structural load factor limit, placeholder
-flagPlotTurnRate = true; % plot turn rate vs speed (stall to max speed) for each case, marks corner speed
+flagPlotTurnRate = false; % plot turn rate vs speed (stall to max speed) for each case, marks corner speed
 
 % Descent (6vi) and landing (6vii), after Raymer [2] sec. 17.9. Anything
 % here that isn't set in stone is up to the designer
