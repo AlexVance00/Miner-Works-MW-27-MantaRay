@@ -37,7 +37,8 @@ classdef PerformanceUtils
         %   feasible, RPM, PShaft (total, W), IMotor (per motor, A),
         %   VMotor (V), throttle (0-1), PElecMotors (W),
         %   PBattery (W, includes ESC losses), IBattery (A, = PBattery/V),
-        %   withinCurrentLimits
+        %   withinCurrentLimits, PLossMotors (W, no-load + winding losses of
+        %   all motors), PLossESC (W)
         % Infeasible points (thrust not reachable at this speed, or
         % throttle > 1) return feasible = false, with NaN where undefined.
         % -----------------------------------------------------------------
@@ -54,7 +55,7 @@ classdef PerformanceUtils
             state = struct("feasible", false, "RPM", NaN, "PShaft", NaN, ...
                 "IMotor", NaN, "VMotor", NaN, "throttle", NaN, ...
                 "PElecMotors", NaN, "PBattery", NaN, "IBattery", NaN, ...
-                "withinCurrentLimits", false);
+                "withinCurrentLimits", false, "PLossMotors", NaN, "PLossESC", NaN);
 
             bcData = assy.perfData.(bc);
             fields = string(fieldnames(bcData));
@@ -123,6 +124,11 @@ classdef PerformanceUtils
             state.PElecMotors = PElecMotors;
             state.PBattery = PBattery;
             state.IBattery = PBattery / bcData.V;
+            % Motor losses are electrical power in minus shaft power out
+            % (no-load plus winding), ESC losses are battery power minus
+            % what reaches the motors
+            state.PLossMotors = PElecMotors - state.PShaft;
+            state.PLossESC = PBattery - PElecMotors;
             state.withinCurrentLimits = IMotor <= motor.I_max && IMotor <= esc.Icont;
             state.feasible = throttle <= 1;
         end
@@ -294,17 +300,22 @@ classdef PerformanceUtils
         end
 
         function state = feasibleState(assy, bc, v, TReq, esc, args)
-        % powerState for modes that run at the most thrust the propulsion
-        % system can give (takeoff, climb, max speed). If TReq can't be
-        % reached after installed losses (thrust above the prop table at
-        % this speed, or throttle above 1), TReq is lowered in small steps
-        % until the power state is feasible. Don't use for modes where
-        % thrust must equal drag (cruise), where a lower thrust would mean
-        % a different flight condition.
+        % powerState for modes where the thrust isn't pinned to a flight
+        % condition (takeoff, climb, max speed, descent, approach). If TReq
+        % can't be reached after installed losses, TReq is nudged in small
+        % steps until the power state is feasible. Don't use for modes where
+        % thrust must equal drag (cruise), where a different thrust would
+        % mean a different flight condition.
+        %   direction "down" (default): TReq is too high (above the prop
+        %       table at this speed, or throttle above 1), lower it
+        %   direction "up": TReq is too low (below the lowest RPM block at
+        %       this speed), raise it
         % -----------------------------------------------------------------
         % Arguments: same as powerState, plus
-        %   stepFraction = fraction of TReq removed per step, default 0.005
-        %   maxSteps     = most steps to try, default 100 (down to 50% of TReq)
+        %   direction    = "down" or "up", default "down"
+        %   stepFraction = fraction of TReq changed per step, default 0.005
+        %       ("down" steps are linear, "up" steps compound)
+        %   maxSteps     = most steps to try, default 100
         % Returns powerState's struct, plus fields
         %   TReq  = thrust asked for, N
         %   TUsed = thrust the returned state delivers, N (NaN if infeasible
@@ -318,6 +329,7 @@ classdef PerformanceUtils
                 esc (1,1) ESC
                 args.numMotors (1,1) double = 2
                 args.thrustLossFraction (1,1) double = 0
+                args.direction (1,1) string {mustBeMember(args.direction, ["down", "up"])} = "down"
                 args.stepFraction (1,1) double {mustBePositive} = 0.005
                 args.maxSteps (1,1) double {mustBeInteger, mustBeNonnegative} = 100
             end
@@ -327,7 +339,11 @@ classdef PerformanceUtils
                 maxSteps = 0;
             end
             for k = 0:maxSteps
-                TTry = TReq * (1 - k * args.stepFraction);
+                if args.direction == "down"
+                    TTry = TReq * (1 - k * args.stepFraction);
+                else
+                    TTry = TReq * (1 + args.stepFraction) ^ k;
+                end
                 state = PerformanceUtils.powerState(assy, bc, v, TTry, esc, numMotors = args.numMotors, thrustLossFraction = args.thrustLossFraction);
                 if state.feasible
                     break;
@@ -386,11 +402,11 @@ classdef PerformanceUtils
             end
             fprintf("\tRPM = %.0f\n" + ...
                     "\tThrottle = %.1f %%\n" + ...
-                    "\tBattery power = %.1f W\n" + ...
-                    "\tBattery current = %.2f A\n", state.RPM, state.throttle * 100, state.PBattery, state.IBattery);
-            if isfield(state, "TUsed") && state.TUsed < state.TReq * (1 - 1e-9)
-                fprintf("\tThrust lowered from %.3f to %.3f lbf (%.1f %% of the max asked for) to be feasible\n", ...
-                    state.TReq / PerformanceUtils.N_per_lbf, state.TUsed / PerformanceUtils.N_per_lbf, state.TUsed / state.TReq * 100);
+                    "\tBattery power = %.1f W (losses: motors %.1f W, ESC %.1f W)\n" + ...
+                    "\tBattery current = %.2f A\n", state.RPM, state.throttle * 100, state.PBattery, state.PLossMotors, state.PLossESC, state.IBattery);
+            if isfield(state, "TUsed") && abs(state.TUsed - state.TReq) > 1e-9 * abs(state.TReq)
+                fprintf("\tThrust changed from %.3f to %.3f lbf, the nearest the propulsion system can deliver\n", ...
+                    state.TReq / PerformanceUtils.N_per_lbf, state.TUsed / PerformanceUtils.N_per_lbf);
             end
             if ~state.withinCurrentLimits
                 fprintf("\tWARNING: motor current %.1f A is over the motor or ESC current limit\n", state.IMotor);
