@@ -10,8 +10,8 @@ esc = ESC(ESCConfigName);
 
 %% PerformanceUtils demo
 % Placeholder inputs, swap in real values (SI units: m/s, N, s)
-v = 28.3 / 3.281;                 % airspeed, m/s
-TReq = 0.7642 / 0.224809;               % total required thrust across both motors, N (e.g. drag at v)
+v = 33.43 / 3.281;                 % airspeed, m/s
+TReq = 3.16 / 0.224809;               % total required thrust across both motors, N (e.g. drag at v)
 numMotors = 2;
 thrustLossFraction = 0.2; % installed thrust losses, fraction
 
