@@ -3,6 +3,7 @@
 % Dependencies
 %   1) MotorPropAssy.m Version 1.0
 %   2) ESC.m Version 1.0
+%   3) AeroModel.m Version 1.0 (thrustPowerRequired)
 % -------------------------------------------------------------------------
 % Comments
 %   1) All methods use SI units (m/s, N, W, A, V) unless stated otherwise.
@@ -171,30 +172,6 @@ classdef PerformanceUtils
             end
         end
 
-        % function [a, CLMax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
-        function liftCurveData = getLiftCurveData(airfoil, geom)
-        % Finite-wing lift curve slope and maximum CL. Independent of weight.
-        % -----------------------------------------------------------------
-        % Arguments (angles in rad, slopes in 1/rad)
-        %   a0       = 2D lift curve slope, 1/rad
-        %   e        = Oswald efficiency factor
-        %   AR       = aspect ratio
-        %   alphaMax = max angle of attack in the airfoil data, rad
-        %   alpha_L0 = zero-lift angle of attack, rad
-        % Returns
-        %   a     = finite-wing lift curve slope, 1/rad
-        %   CLMax = CL at alphaMax
-        % -----------------------------------------------------------------
-        % Must convert units in airfoil class object from deg to rad
-            a0 = airfoil.a0 .* 180 ./ pi;
-            e = geom.e;
-            AR = geom.AR;
-            alphaMax = max(airfoil.c_l.alpha) ./ 180 .* pi;
-            alpha_L0 = airfoil.alpha_L0 ./ 180 .* pi;
-            liftCurveData.a = a0 / (1 + a0 / (pi * e * AR));
-            liftCurveData.CLMax = a0 .* (alphaMax - alpha_L0);
-        end
-
         function vstall = stallSpeed(W, rho, S, CLMax)
         % Speed at CLMax where L = W (level flight).
         % -----------------------------------------------------------------
@@ -281,37 +258,143 @@ classdef PerformanceUtils
                 "Pe", Pe, "PA", T .* v);
         end
 
-        function req = thrustPowerRequired(v, geom, rho, a, alpha_L0)
+        function req = thrustPowerRequired(v, geom, rho, aero)
         % Thrust and power required for level flight at each speed in v
         % (any array shape, NaN stays NaN). Uses L = W to get CL, then
-        % drag from a parabolic drag polar, CD = CD0 + CL^2 / (pi*e*AR),
-        % where CD0 is the parasite drag coefficient. Trim angle of attack
-        % is also returned, from the finite-wing lift curve slope.
+        % trim angle of attack and drag coefficient from the aero model.
+        % Speeds below the stall speed of the aero model (CL above its
+        % CLmax) come back NaN.
         % -----------------------------------------------------------------
         % Arguments (SI, angles in rad)
         %   v        = speeds, m/s
         %   geom     = geometry struct in SI, with fields
-        %       W (weight, N), S (planform area, m^2), CD0, e (Oswald
-        %       efficiency factor), AR (aspect ratio)
+        %       W (weight, N), S (planform area, m^2)
         %       Pass a copy with W set to the weight of the case being run
         %   rho      = air density, kg/m^3
-        %   a        = finite-wing lift curve slope, 1/rad
-        %   alpha_L0 = zero-lift angle of attack, rad
+        %   aero     = AeroModel (scalar), source of alpha and CD for each CL
         % Returns struct, each field the same shape as v:
         %   q (Pa), CL, alphaTrim (rad), CD, D (N), TR (N, = D), PR (W)
         % -----------------------------------------------------------------
+            arguments
+                v double
+                geom (1,1) struct
+                rho (1,1) double
+                aero (1,1) AeroModel
+            end
+
             q = 0.5 .* rho .* v.^2;
             W = geom.W;
             S = geom.S;
             CL = W ./ q ./ S;
-            alphaTrim = CL ./ a + alpha_L0;
-            CD0 = geom.CD0;
-            e = geom.e;
-            AR = geom.AR;
-            CD = CD0 + CL.^2 ./ (pi .* e .* AR);
+            alphaTrim = aero.alphaOfCL(CL);
+            CD = aero.CDofCL(CL);
             D = q .* CD .* S;
             req = struct("q", q, "CL", CL, "alphaTrim", alphaTrim, "CD", CD, ...
                 "D", D, "TR", D, "PR", D .* v);
+        end
+
+        function state = feasibleState(assy, bc, v, TReq, esc, args)
+        % powerState for modes that run at the most thrust the propulsion
+        % system can give (takeoff, climb, max speed). If TReq can't be
+        % reached after installed losses (thrust above the prop table at
+        % this speed, or throttle above 1), TReq is lowered in small steps
+        % until the power state is feasible. Don't use for modes where
+        % thrust must equal drag (cruise), where a lower thrust would mean
+        % a different flight condition.
+        % -----------------------------------------------------------------
+        % Arguments: same as powerState, plus
+        %   stepFraction = fraction of TReq removed per step, default 0.005
+        %   maxSteps     = most steps to try, default 100 (down to 50% of TReq)
+        % Returns powerState's struct, plus fields
+        %   TReq  = thrust asked for, N
+        %   TUsed = thrust the returned state delivers, N (NaN if infeasible
+        %           even after all steps)
+        % -----------------------------------------------------------------
+            arguments
+                assy (1,1) MotorPropAssy
+                bc (1,1) string
+                v (1,1) double
+                TReq (1,1) double
+                esc (1,1) ESC
+                args.numMotors (1,1) double = 2
+                args.thrustLossFraction (1,1) double = 0
+                args.stepFraction (1,1) double {mustBePositive} = 0.005
+                args.maxSteps (1,1) double {mustBeInteger, mustBeNonnegative} = 100
+            end
+
+            maxSteps = args.maxSteps;
+            if isnan(TReq)
+                maxSteps = 0;
+            end
+            for k = 0:maxSteps
+                TTry = TReq * (1 - k * args.stepFraction);
+                state = PerformanceUtils.powerState(assy, bc, v, TTry, esc, numMotors = args.numMotors, thrustLossFraction = args.thrustLossFraction);
+                if state.feasible
+                    break;
+                end
+            end
+            state.TReq = TReq;
+            if state.feasible
+                state.TUsed = TTry;
+            else
+                state.TUsed = NaN;
+            end
+        end
+
+        function state = maxThrustState(assy, bc, v, esc, args)
+        % powerState at the most total thrust the propulsion system can
+        % deliver at one airspeed. Starts from the highest thrust any RPM
+        % block gives at v (after installed losses), then lowers it as in
+        % feasibleState if that isn't reachable.
+        % -----------------------------------------------------------------
+        % Arguments: same as powerState, without TReq
+        % Returns the same struct as feasibleState
+        % -----------------------------------------------------------------
+            arguments
+                assy (1,1) MotorPropAssy
+                bc (1,1) string
+                v (1,1) double
+                esc (1,1) ESC
+                args.numMotors (1,1) double = 2
+                args.thrustLossFraction (1,1) double = 0
+            end
+
+            bcData = assy.perfData.(bc);
+            fields = string(fieldnames(bcData));
+            blockNames = fields(startsWith(fields, "RPM") & fields ~= "RPMmax");
+            TBlock = nan(size(blockNames));
+            for k = 1:numel(blockNames)
+                blk = bcData.(blockNames(k));
+                TBlock(k) = interp1(blk.v, blk.T, v);
+            end
+            TStart = max(TBlock) * args.numMotors * (1 - args.thrustLossFraction);
+            state = PerformanceUtils.feasibleState(assy, bc, v, TStart, esc, numMotors = args.numMotors, thrustLossFraction = args.thrustLossFraction);
+        end
+
+        function printPowerState(state)
+        % Prints RPM, throttle, battery power and battery current of a
+        % powerState / feasibleState struct, plus a note if the thrust had
+        % to be lowered or the motor/ESC current limit is exceeded
+        % -----------------------------------------------------------------
+            arguments
+                state (1,1) struct
+            end
+
+            if ~state.feasible
+                fprintf("\tPower state infeasible at this thrust/speed\n");
+                return;
+            end
+            fprintf("\tRPM = %.0f\n" + ...
+                    "\tThrottle = %.1f %%\n" + ...
+                    "\tBattery power = %.1f W\n" + ...
+                    "\tBattery current = %.2f A\n", state.RPM, state.throttle * 100, state.PBattery, state.IBattery);
+            if isfield(state, "TUsed") && state.TUsed < state.TReq * (1 - 1e-9)
+                fprintf("\tThrust lowered from %.3f to %.3f lbf (%.1f %% of the max asked for) to be feasible\n", ...
+                    state.TReq / PerformanceUtils.N_per_lbf, state.TUsed / PerformanceUtils.N_per_lbf, state.TUsed / state.TReq * 100);
+            end
+            if ~state.withinCurrentLimits
+                fprintf("\tWARNING: motor current %.1f A is over the motor or ESC current limit\n", state.IMotor);
+            end
         end
 
         function excess = excessThrustPower(available, req)
