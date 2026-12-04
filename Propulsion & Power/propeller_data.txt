@@ -61,3 +61,15 @@ d_shaft = 0.00635
 W = 0.01389
 perfDataFilename = "PER3_8x6E.txt"
 \END\
+
+\APC_10x5E\
+manf = "APC"
+size = "10x5-E"
+pitch = 0.127
+d_prop = 0.254
+d_hub = 0.02032
+t_hub = 0.009652
+d_shaft = 0.00635
+W = 0.02012816
+perfDataFilename = "PER3_10x5E.txt"
+\END\
