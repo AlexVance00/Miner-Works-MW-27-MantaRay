@@ -1,0 +1,117 @@
+% Stores simulated full wing-body aerodynamic data (e.g. from VSPAERO).
+% Initialized with a configName input, which it uses to search the
+% configFile for what data to pull.
+% -------------------------------------------------------------------------
+% Dependencies
+%   1) wingBodySim_data.txt
+%   2) GetConfigData.m Version 2.1
+% -------------------------------------------------------------------------
+% Assumptions
+%   1) The coeffs spreadsheet has, at minimum, columns named alpha (deg),
+%       CL, CD0, and CD, all the same length. alpha is body-referenced
+% -------------------------------------------------------------------------
+% Comments
+%   1) Vectorized. Pass in configName as an array and a same-sized array of
+%       WingBodySim objects will be returned
+%   2) CD in the table is CD0 + CDiSurface, it does not include CDiWake
+% -------------------------------------------------------------------------
+% Document Version 1.0
+% -------------------------------------------------------------------------
+% MATLAB Version R2025a, also compatible with:
+%   - R2024b
+classdef WingBodySim
+
+    properties (Constant)
+        configFile = "wingBodySim_data.txt";
+        requiredCoeffFields = ["alpha", "CL", "CD0", "CD"];
+    end
+
+    properties (SetAccess = private)
+        name % the sim config name
+        tool % simulation tool, string
+        Re % Reynolds number of the sim, numeric
+        xcg % CG location used by the sim, numeric (m)
+        elevonState % "trimmed", "untrimmed" or "unknown", string
+        CLmax2d % 2D max lift coefficient used in the sim's stall model
+        Cl02d % 2D lift coefficient at zero AoA used in the sim's stall model
+        coeffs struct % tabulated coefficients vs AoA, struct (alpha field has units of degrees)
+    end
+
+    methods (Access = public)
+
+        % Constructor
+        function obj = WingBodySim(configName)
+            % If no arguments were passed, just return empty WingBodySim object
+            if nargin == 0
+                return;
+            end
+
+            % Check if configName was correctly passed as string
+            if ~isstring(configName)
+                % Check if it was a char instead
+                if ~ischar(configName)
+                    error("Passed ""%s"" argument must be string or char types, but was passed as %s", configName, class(configName));
+                else
+                    configName = string(configName);
+                end
+            end
+
+            configFile = WingBodySim.configFile;
+
+            data = GetConfigData(configFile = configFile, configName = configName);
+
+            % If numConfigNames is not 1, flag there as being multiple and
+            % preallocate array of obj types for speed's sake
+            numConfigNames = numel(configName);
+            flagMultipleConfigNames = false;
+            if numConfigNames ~= 1
+                flagMultipleConfigNames = true;
+                obj(numConfigNames) = WingBodySim();
+            end
+
+            for i = 1:numConfigNames
+                thisConfigName = configName(i);
+
+                obj(i).name = thisConfigName;
+                obj(i).tool = string(data(i).tool);
+                obj(i).Re = data(i).Re;
+                obj(i).xcg = data(i).xcg;
+                obj(i).elevonState = string(data(i).elevonState);
+                obj(i).CLmax2d = data(i).CLmax2d;
+                obj(i).Cl02d = data(i).Cl02d;
+
+                % coeffs must be a struct built from the tabulated values
+                % spreadsheet, with a field for each column
+                if ~isstruct(data(i).coeffs)
+                    error("Invalid value ""%s"" set to coeffs variable for ""%s"" config in ""%s"", it must be the name of a .xlsx file", string(data(i).coeffs), thisConfigName, configFile);
+                end
+                missingFields = setdiff(WingBodySim.requiredCoeffFields, string(fieldnames(data(i).coeffs)));
+                if ~isempty(missingFields)
+                    error("coeffs table for ""%s"" config in ""%s"" is missing column(s): %s", thisConfigName, configFile, strjoin(missingFields, ", "));
+                end
+                obj(i).coeffs = data(i).coeffs;
+            end
+
+            % Make sure array of obj type is same size as configName, if
+            % it's not 1
+            if flagMultipleConfigNames
+                obj = reshape(obj, size(configName));
+            end
+
+            return;
+        end
+
+        function disp(obj)
+            fprintf("Wing-body sim ""%s""\n" + ...
+                    "\ttool = %s\n" + ...
+                    "\tRe = %g\n" + ...
+                    "\txcg = %.6f m\n" + ...
+                    "\televonState = %s\n" + ...
+                    "\tCLmax2d = %.3f\n" + ...
+                    "\tCl02d = %.3f\n" + ...
+                    "\ttable CLmax = %.4f at alpha = %.2f deg\n", ...
+                    obj.name, obj.tool, obj.Re, obj.xcg, obj.elevonState, obj.CLmax2d, obj.Cl02d, ...
+                    max(obj.coeffs.CL), obj.coeffs.alpha(find(obj.coeffs.CL == max(obj.coeffs.CL), 1)));
+        end
+    end
+end
