@@ -171,7 +171,7 @@ classdef PerformanceUtils
             end
         end
 
-        % function [a, CLmax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
+        % function [a, CLMax] = liftCurve(a0, e, AR, alphaMax, alpha_L0)
         function liftCurveData = getLiftCurveData(airfoil, geom)
         % Finite-wing lift curve slope and maximum CL. Independent of weight.
         % -----------------------------------------------------------------
@@ -183,7 +183,7 @@ classdef PerformanceUtils
         %   alpha_L0 = zero-lift angle of attack, rad
         % Returns
         %   a     = finite-wing lift curve slope, 1/rad
-        %   CLmax = CL at alphaMax
+        %   CLMax = CL at alphaMax
         % -----------------------------------------------------------------
         % Must convert units in airfoil class object from deg to rad
             a0 = airfoil.a0 .* 180 ./ pi;
@@ -192,21 +192,21 @@ classdef PerformanceUtils
             alphaMax = max(airfoil.c_l.alpha) ./ 180 .* pi;
             alpha_L0 = airfoil.alpha_L0 ./ 180 .* pi;
             liftCurveData.a = a0 / (1 + a0 / (pi * e * AR));
-            liftCurveData.CLmax = a0 .* (alphaMax - alpha_L0);
+            liftCurveData.CLMax = a0 .* (alphaMax - alpha_L0);
         end
 
-        function vstall = stallSpeed(W, rho, S, CLmax)
-        % Speed at CLmax where L = W (level flight).
+        function vstall = stallSpeed(W, rho, S, CLMax)
+        % Speed at CLMax where L = W (level flight).
         % -----------------------------------------------------------------
         % Arguments (SI)
         %   W = weight, N
         %   rho = air density, kg/m^3
         %   S = planform area, m^2
-        %   CLmax = max lift coefficient
+        %   CLMax = max lift coefficient
         % Returns
         %   vstall = stall speed, m/s
         % -----------------------------------------------------------------
-            vstall = sqrt(2 .* W ./ (rho .* S .* CLmax));
+            vstall = sqrt(2 .* W ./ (rho .* S .* CLMax));
         end
 
         function available = thrustPowerAvailable(assy, bc, vMin, vCount, args)

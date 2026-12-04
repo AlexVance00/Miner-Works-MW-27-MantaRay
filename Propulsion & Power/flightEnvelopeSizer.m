@@ -162,6 +162,10 @@ flagApplyThrustLosses = true; % Applies all or no thrust losses
 % weight cases
 flagMakeExcessSurfPlots = false;
 
+% Flag for overriding airfoil coefficient data and using simulated full
+% wing-body data (for alpha, CD, CL, CD0, & LOverD)
+flagUseSimulated3DCoeffData = true;
+
 % Atmospheric properties
 rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
 
@@ -254,12 +258,12 @@ fprintf("\n<strong>---------- Available & Required Thrust & Power Calcs. -------
 % conversion factors used elsewhere in this script
 S_SI = S / ft_per_m^2;                % ft^2 to m^2
 rho_SI = rho * N_per_lbf * ft_per_m^4;  % slug/ft^3 to kg/m^3
-% Get a from a0, e, and AR, then CLmax. Neither depends on weight
-% [a, CLmax] = PerformanceUtils.liftCurve(a0, e, AR, max(alphaDataPoscl), alpha_L0); % a in 1/rad
+% Get a from a0, e, and AR, then CLMax. Neither depends on weight
+% [a, CLMax] = PerformanceUtils.liftCurve(a0, e, AR, max(alphaDataPoscl), alpha_L0); % a in 1/rad
 liftCurveData = PerformanceUtils.getLiftCurveData(airfoil, geom);
 a = liftCurveData.a;
-CLmax = liftCurveData.CLmax;
-fprintf("Max CL is %.4f\n", CLmax);
+CLMax = liftCurveData.CLMax;
+fprintf("Max CL is %.4f\n", CLMax);
 bcs = string(fieldnames(motorPropAssy.perfData)); % bcs - batteryConfigs
 for bc = bcs
     fprintf("Max RPM of propeller %s with motor %s for battery config %s is %d RPM\n", motorPropAssy.propeller.name, motorPropAssy.motor.name, erase(bc, "Battery"), motorPropAssy.perfData.(bc).RPMmax);
@@ -280,8 +284,8 @@ for ic = 1:numel(weightCases)
     weightCaseResults(ic).name = weightCases(ic).name;
     fprintf("\n<strong>Analysis of case ""%s"":</strong>\n", weightCaseResults(ic).name);
     weightCaseResults(ic).W = W_SI;
-    % Stall speed, speed at CLmax where L = W
-    weightCaseResults(ic).vStall = PerformanceUtils.stallSpeed(W_SI, rho_SI, S_SI, CLmax); % m/s
+    % Stall speed, speed at CLMax where L = W
+    weightCaseResults(ic).vStall = PerformanceUtils.stallSpeed(W_SI, rho_SI, S_SI, CLMax); % m/s
     fprintf("Stall speed (%s) is %.2f ft/s\n", weightCaseResults(ic).name, weightCaseResults(ic).vStall * ft_per_m);
     % Thrust available and power available, from vStall through vPropMax
     % for each RPM block. Each column is a different RPM, first column
@@ -318,6 +322,7 @@ end
 
 for ic = 1:numel(weightCases)
     thisWeightCaseName = weightCaseResults(ic).name;
+    W_SI = weightCaseResults(ic).W; % N
     % The sections below for different modes still use the
     % earlier variable names, for the payload case, in ft/s, N, and W. Unpack
     % each case into those names, keeping only the RPM columns that were valid
@@ -344,7 +349,176 @@ for ic = 1:numel(weightCases)
     PExcessArray = propResults.excess.P(:, maskValidRPM); % W
     %% 6i) Takeoff Speed & Thrust Analysis
     fprintf("\n<strong>Takeoff Analysis (%s)</strong>\n", thisWeightCaseName);
+
+
+
+
+
+
     
+    % Assumption from Raymer [2]
+    vTakeoff = vStall * 1.1; % ft/s
+
+    % fric. coeff. during ground roll (firm dirt, Raymer [2])
+    muGroundroll = 0.04; % ground-roll friction coefficient
+    % SR is 3*vTakeoff (rotation distance for ~1 s rotation, Raymer [2])
+    SR = 3 * abs(vTakeoff); % ft  (rotation-segment distance)
+    
+    CLTakeoff = CLMax;
+    % Simple estimate of CD during ground roll (parabolic polar at CLTakeoff).
+    % Replace with a ground-effect polar later if available.
+    CDTakeoff = CD0 + CLTakeoff.^2 ./ (pi * e * AR);
+    
+    % Average dynamic pressure at ~0.7 Vto (standard conceptual-design practice)
+    qAvgGroundroll = 0.5 .* rho .* (0.7 .* vTakeoff).^2; % lbf/ft^2
+    
+    % Use the highest available thrust near takeoff speed (last valid RPM column, lowest speed)
+    % or interpolate; here we take the max available thrust at the lowest speed point as a
+    % conservative / high-thrust estimate for sizing.
+    TAGroundroll = max(TAArray(1, :)); % N (total, both motors)
+    
+    TW = (TAGroundroll ./ N_per_lbf) ./ W; % T/W in consistent force units (lbf)
+    KA = TW - muGroundroll - (CDTakeoff - muGroundroll.*CLTakeoff) .* (qAvgGroundroll .* S ./ W);
+    
+    g0 = 32.174; % ft/s^2
+    accelGroundroll = KA .* g0; % ft/s^2
+    
+    SG = vTakeoff.^2 ./ (2 .* accelGroundroll); % ft  (0 → Vto)
+    SG = SG + SR; % total ground-roll distance
+    tGroundroll = vTakeoff ./ accelGroundroll; % s   (acceleration segment)
+    tTakeoff = tGroundroll + 1; % rough total ground time (incl. ~1 s rotation)
+    
+    % Power state at takeoff speed (SI units for the utility)
+    PStateGroundroll = PerformanceUtils.powerState(motorPropAssy, bc, ...
+        vTakeoff ./ ft_per_m, TAGroundroll, esc, ...
+        numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    
+    fprintf("Ground roll (%s):\n", thisWeightCaseName);
+    fprintf("  vTakeoff          = %.2f ft/s\n", vTakeoff);
+    fprintf("  T available       = %.3f lbf\n", TAGroundroll ./ N_per_lbf);
+    fprintf("  SG (accel+rotate) = %.1f ft\n", SG);
+    fprintf("  tTakeoff          = %.2f s\n", tTakeoff);
+    if PStateGroundroll.feasible
+        fprintf("  RPM / throttle    = %.0f / %.1f %%\n", PStateGroundroll.RPM, PStateGroundroll.throttle.*100);
+    else
+        fprintf("  Power state infeasible at this thrust/speed\n");
+    end
+
+    % No obstacle clearance segment. Transition ends when steady climb is established.
+    % CL during transition estimated as 0.9*CLTakeoff (common Raymer-style reduction after liftoff).
+    % Prefer the highest-climb-angle speed from the hodograph provided it is still ≥ 1.2 Vstall.
+    
+    vClimbMin = 1.2 .* vStall; % ft/s
+    
+    
+
+    % From the hodograph block that already exists just above (or paste the hodograph
+    % calculation here if you prefer to keep everything together)
+    %   gammay, vVertical, vHorizontal, idxvHorizontal already computed
+    
+    % --- Hodograph data (no plotting) ---
+    % Requires: W (N), and the arrays you already extracted
+    
+    % Ensure we stay inside the mathematical domain of asin
+    sinGammay = max(min(TExcessArray ./ W_SI, 1), -1);
+    gammay = asin(sinGammay); % rad
+    
+    vVertical = vArray .* sin(gammay); % vertical speed (ft/s)
+    vHorizontal = vArray .* cos(gammay); % horizontal speed (ft/s)
+    
+    % Optional: also keep the corresponding AoA and airspeed
+    alphaClimb = alphaTrimArray; % rad (or convert to deg if preferred)
+    vClimb = vArray; % true airspeed (ft/s)
+    
+    % --- Useful scalars (per RPM column) ---
+    [ROC_max, idxvVertical] = max(vVertical, [], 1); % max rate of climb
+    [gammayMax, idxvHorizontal] = max(gammay, [], 1); % max climb angle
+    
+    % Prioritize shortest climb distance to cruise height
+    vClimb = vClimb(idxvHorizontal);
+    alphaClimb = alphaClimb(idxvHorizontal);
+
+    % Check climb speed vs. stall speed
+    climbToStallRatio = vClimb ./ vStall;
+    
+    % If you only care about one “vClimb”, decide which you want:
+    % vClimb = V_Vx;   % shortest distance
+    % vClimb = V_Vy;   % fastest altitude gain (time)
+    % Select vClimb: use the max-gamma speed if it meets the 1.2 Vstall floor, otherwise the floor
+    if exist('idxvHorizontal','var') && ~isempty(idxvHorizontal)
+        vClimbHodograph = vArray(idxvHorizontal);    % may be a vector (one per RPM)
+        % Take the best (highest gamma) that is still ≥ vClimbMin
+        maskValidVClimb = vClimbHodograph >= vClimbMin;
+        if any(maskValidVClimb)
+            [~, idxMaxGammay] = max(gammay(maskValidVClimb));
+            vClimb = vClimbHodograph(maskValidVClimb);
+            vClimb = vClimb(idxMaxGammay);
+            gammayClimb = gammay(maskValidVClimb);
+            gammayClimb = gammayClimb(idxMaxGammay);
+            alphaClimb  = alphaTrimArray(idxvHorizontal(maskValidVClimb));
+            alphaClimb  = alphaClimb(idxMaxGammay);
+        else
+            vClimb = vClimbMin;
+            gammayClimb = NaN; % will be recomputed below from force balance
+            alphaClimb = NaN;
+        end
+    else
+        vClimb = vClimbMin;
+        gammayClimb = NaN;
+        alphaClimb = NaN;
+    end
+    
+    CLClimb = 0.9 .* CLTakeoff;
+    
+    % If we did not inherit a good gamma from the hodograph, compute it from excess thrust
+    % at the chosen climb speed (simple steady-climb approximation)
+    if isnan(gammayClimb)
+        % Interpolate available thrust at vClimb (use highest RPM column as representative)
+        T_at_climb = interp1(vArray(:,end), TAArray(:,end), vClimb, "linear", "extrap");
+        D_at_climb = 0.5 * rho * vClimb^2 * S * (CD0 + CLClimb^2 / (pi*e*AR));  % lbf
+        sinG       = ((T_at_climb / N_per_lbf) - D_at_climb) / W;
+        gammayClimb = asin(max(min(sinG, 1), -1));
+    end
+    
+    % Angle of attack for CLClimb (finite-wing)
+    alphaClimb = CLClimb / a + alpha_L0;             % rad  (a and alpha_L0 already available)
+    
+    % Required thrust to sustain this climb angle
+    D_climb   = 0.5 * rho * vClimb^2 * S * (CD0 + CLClimb^2 / (pi*e*AR));  % lbf
+    T_req_cl  = D_climb + W * sin(gammayClimb);       % lbf
+    T_req_cl_N = T_req_cl * N_per_lbf;                % N for powerState
+    
+    % Power state
+    PState_cl = PerformanceUtils.powerState(motorPropAssy, bc, ...
+        vClimb / ft_per_m, T_req_cl_N, esc, ...
+        numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    
+    fprintf("Transition / climb (%s):\n", thisWeightCaseName);
+    fprintf("  vClimb            = %.2f ft/s  (%.2f × Vstall)\n", vClimb, vClimb/vStall);
+    fprintf("  gammayClimb       = %.2f deg\n", gammayClimb * 180/pi);
+    fprintf("  alphaClimb        = %.2f deg\n", alphaClimb * 180/pi);
+    fprintf("  CLClimb          = %.3f\n", CLClimb);
+    fprintf("  T required        = %.3f lbf\n", T_req_cl);
+    if PState_cl.feasible
+        fprintf("  RPM / throttle    = %.0f / %.1f %%\n", PState_cl.RPM, PState_cl.throttle*100);
+    else
+        fprintf("  Power state infeasible at this thrust/speed\n");
+    end
+
+
+
+
+
+
+
+    
+
+
+
+    
+    
+
+
     %% 6ii) Climb Speed & Thrust Analysis
     fprintf("\n<strong>Climb Analysis (%s)</strong>\n", thisWeightCaseName);
 
@@ -434,7 +608,7 @@ for ic = 1:numel(weightCases)
             "\tThrust is %.4f lbf\n" + ...
             "\tRPMs is %.0f\n" + ...
             "\tThrottle is %.1f %%\n", alphaCruiseGeo * 180 / pi, alphaCruiseEff * 180 / pi, CLCruise, vCruise, clcdMax, cruiseToStallRatio, TCruise, RPMCruise, throttleCruise * 100); % Convert TCruise from N to lbf
-    
+
     %% 6iv) Max Speed Speed & Thrust Analysis
     % Get max speed capability
     % Can assume will be at highest RPM
@@ -444,7 +618,10 @@ for ic = 1:numel(weightCases)
     % Can find max thrust
     TMax = TAArray(vMaxIdx, end);
     fprintf("Max thrust is %.2f lbf\n", TMax * 0.224809); % N to lbf
+
 end
+
+disp("pause");
 
 
 
