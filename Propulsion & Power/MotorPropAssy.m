@@ -80,7 +80,7 @@ classdef MotorPropAssy
             if ~isvector(motorConfigName)
                 error("motorConfigName was not passed in as vector\n");
             elseif ~isvector(propConfigName)
-                error("motorConfigName was not passed in as vector\n");
+                error("propConfigName was not passed in as vector\n");
             end
 
             numMotors = numel(motorConfigName);
@@ -109,15 +109,16 @@ classdef MotorPropAssy
                 rowNumber = find(obj(m).motor.perfData.propSize == obj(m).propeller.size);
                 if isempty(rowNumber)
                     % 0 matches case
-                    warning("Propeller %s incompatible with motor %s", propConfigName(m), motorConfigName(m));
+                    warning("No data for propeller %s with motor %s", propConfigName(m), motorConfigName(m));
                     obj(m).perfData = missing;
                     continue;
                 elseif isscalar(rowNumber)
                     % 1 match case
                     % Check colorRating. If it's not green, this isn't a
                     % usable case
-                    if obj(m).motor.perfData.colorRating(rowNumber) ~= "g"
-                        warning("Propeller %s incompatible with motor %s\n", propConfigName(m), motorConfigName(m));
+                    colorRating = obj(m).motor.perfData.colorRating(rowNumber);
+                    if colorRating ~= "g"
+                        warning("Propeller %s incompatible with motor %s, color rating is %s", propConfigName(m), motorConfigName(m), colorRating);
                         obj(m).perfData = missing;
                         continue;
                     end
@@ -148,8 +149,9 @@ classdef MotorPropAssy
                         Scount = string(round(obj(m).motor.perfData.V(thisRowNumber) / MotorPropAssy.LiPoBatteryVnom));
                         % Check colorRating. If it's not green, this isn't a
                         % usable case
-                        if obj(m).motor.perfData.colorRating(thisRowNumber) ~= "g"
-                            warning("Propeller %s incompatible with motor %s for %sS battery config.", propConfigName(m), motorConfigName(m), Scount);
+                        colorRating = obj(m).motor.perfData.colorRating(thisRowNumber);
+                        if colorRating ~= "g"
+                            warning("Propeller %s incompatible with motor %s for %sS battery config., color rating is %s", propConfigName(m), motorConfigName(m), Scount, colorRating);
                             continue;
                         end
                         obj(m).perfData.("Battery" + Scount + "S").RPMmax = obj(m).motor.perfData.RPM(thisRowNumber);
@@ -178,6 +180,16 @@ classdef MotorPropAssy
             obj = reshape(obj, size(motorConfigName));
 
             return;
+        end
+
+        function disp(motorPropAssy)
+            fprintf("motorPropAssy for motor ""%s"" and propeller ""%s""\n" + ...
+                    "\tLiPoBatteryVnom = %.2f V\n" + ...
+                    "\tW (net weight) = %.3f kg\n" + ...
+                    "\tValid Battery Configs.:\n", motorPropAssy.motor.name, motorPropAssy.propeller.name, motorPropAssy.LiPoBatteryVnom, motorPropAssy.W);
+            disp(fields(motorPropAssy.perfData));
+            disp(motorPropAssy.motor);
+            disp(motorPropAssy.propeller);
         end
     end
 

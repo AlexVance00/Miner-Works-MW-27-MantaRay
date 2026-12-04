@@ -1,9 +1,8 @@
-
 % Stores servo data. Initialized with a configName input, which it uses
 % to search the configFile for what data to pull.
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) servo.txt
+%   1) servo_data.txt
 %   2) GetConfigData.m Version 2.1
 % -------------------------------------------------------------------------
 % Assumptions
@@ -13,9 +12,20 @@
 % Comments
 %   1) Vectorized. Pass in configName as an array and a same-sized array of
 %       Servo objects will be returned
+%   2) dutyCycle isn't part of the configs. Pass it as an optional second
+%       argument (a scalar, or an array the same size as configName), or set
+%       it on the object after creation. It defaults to 0
+%   3) averageCurrent() and averagePower() give the average draw of each
+%       servo at a supply voltage, from dutyCycle
+%   4) Any of the four voltage-specific currents may be NaN in the config.
+%       For each of stall and no-load current, averageCurrent() uses, in
+%       order: both values (linear in voltage), whichever one is listed
+%       (held constant), then the optional I_Stall_Est / I_NoLoad_Est
+%       config values. If none exist it errors, naming the servo
 % -------------------------------------------------------------------------
-% Document Version 1.0, earlier versions:
-%   - <Version>
+% Document Version 1.2, earlier versions:
+%   - 1.1
+%   - 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
@@ -25,7 +35,7 @@
 classdef Servo
 
     properties (Constant)
-        configFile = "servo.txt";
+        configFile = "servo_data.txt";
     end
 
     properties (SetAccess = private)
@@ -37,12 +47,20 @@ classdef Servo
         I_NoLoad_7_4V   % No load current at 7.4V, (A)
         V_min           % Min operating voltage, (V)
         V_max           % Max operating voltage, (V)
+        I_Stall_Est = NaN   % Stall load current to use when neither the 6V nor 7.4V value is listed, (A), optional
+        I_NoLoad_Est = NaN  % No load current to use when neither the 6V nor 7.4V value is listed, (A), optional
+    end
+
+    properties (Access = public)
+        % Fraction of the time the servo is under load, 0 to 1. Not a
+        % config value, set at construction or afterwards
+        dutyCycle (1,1) double {mustBeNonnegative, mustBeLessThanOrEqual(dutyCycle, 1)} = 0
     end
 
     methods (Access = public)
 
         % Constructor
-        function obj = Servo(configName)
+        function obj = Servo(configName, dutyCycle)
 
             % If no arguments were passed, just return empty object
             if nargin == 0
@@ -60,6 +78,17 @@ classdef Servo
                     % numel() and size()
                     configName = string(configName);
                 end
+            end
+
+            % dutyCycle is optional, scalar or same size as configName
+            if nargin < 2
+                dutyCycle = 0;
+            end
+            if ~isscalar(dutyCycle) && ~isequal(size(dutyCycle), size(configName))
+                error("dutyCycle must be a scalar or the same size as configName");
+            end
+            if isscalar(dutyCycle)
+                dutyCycle = repmat(dutyCycle, size(configName));
             end
 
             configFile = Servo.configFile;
@@ -95,6 +124,14 @@ classdef Servo
                 obj(i).I_NoLoad_7_4V = data(i).I_NoLoad_7_4V;
                 obj(i).V_min = data(i).V_min;
                 obj(i).V_max = data(i).V_max;
+                % Optional config values, left NaN if not in the config
+                if isfield(data(i), "I_Stall_Est") && ~isempty(data(i).I_Stall_Est)
+                    obj(i).I_Stall_Est = data(i).I_Stall_Est;
+                end
+                if isfield(data(i), "I_NoLoad_Est") && ~isempty(data(i).I_NoLoad_Est)
+                    obj(i).I_NoLoad_Est = data(i).I_NoLoad_Est;
+                end
+                obj(i).dutyCycle = dutyCycle(i);
             end
 
             % Make sure array of obj type is same size as configName, if
@@ -105,9 +142,72 @@ classdef Servo
 
             return;
         end
+
+        function I = averageCurrent(obj, V)
+        % Average current draw of each servo at supply voltage V, A (same
+        % size as obj). Stall current while under load (dutyCycle of the
+        % time, conservative), no-load current the rest. Both are linearly
+        % interpolated between the 6 V and 7.4 V values
+        % -----------------------------------------------------------------
+            arguments
+                obj Servo
+                V (1,1) double
+            end
+            I = zeros(size(obj));
+            for i = 1:numel(obj)
+                s = obj(i);
+                if V < s.V_min || V > s.V_max
+                    error("Supply voltage %.2f V is outside the operating range %.2f to %.2f V of servo ""%s""", V, s.V_min, s.V_max, s.name);
+                end
+                IStall = Servo.currentAt(V, s.I_Stall_6V, s.I_Stall_7_4V, s.I_Stall_Est, "stall", s.name);
+                INoLoad = Servo.currentAt(V, s.I_NoLoad_6V, s.I_NoLoad_7_4V, s.I_NoLoad_Est, "no-load", s.name);
+                I(i) = (1 - s.dutyCycle) * INoLoad + s.dutyCycle * IStall;
+            end
+        end
+
+        function P = averagePower(obj, V)
+        % Average power draw of each servo at supply voltage V, W (same
+        % size as obj)
+        % -----------------------------------------------------------------
+            arguments
+                obj Servo
+                V (1,1) double
+            end
+            P = V .* obj.averageCurrent(V);
+        end
+
+        function disp(obj)
+            for i = 1:numel(obj)
+                fprintf("Servo ""%s""\n" + ...
+                        "\tW = %.4f kg\n" + ...
+                        "\tdutyCycle = %.2f\n" + ...
+                        "\toperating voltage = %.1f to %.1f V\n", obj(i).name, obj(i).W, obj(i).dutyCycle, obj(i).V_min, obj(i).V_max);
+            end
+        end
     end
 
-    methods (Access = private)
+    methods (Static, Access = private)
 
+        function I = currentAt(V, I6, I74, IEst, label, servoName)
+        % Current at supply voltage V, A, from whatever data the config has
+        %   both 6 V and 7.4 V listed: linear in voltage
+        %   only one listed: that value, held constant with voltage
+        %   neither listed: the optional estimate from the config
+        % Errors if there is nothing to go on
+        % -----------------------------------------------------------------
+            has6 = ~isnan(I6);
+            has74 = ~isnan(I74);
+            if has6 && has74
+                I = I6 + (V - 6) / (7.4 - 6) * (I74 - I6);
+            elseif has6
+                I = I6;
+            elseif has74
+                I = I74;
+            elseif ~isnan(IEst)
+                I = IEst;
+            else
+                error("Servo ""%s"" has no %s current data. Fill in its 6V or 7.4V value, or add I_Stall_Est / I_NoLoad_Est, in %s", servoName, label, Servo.configFile);
+            end
+        end
     end
 end

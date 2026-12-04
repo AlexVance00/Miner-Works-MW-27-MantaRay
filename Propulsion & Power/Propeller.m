@@ -108,6 +108,13 @@ classdef Propeller
 
             return;
         end
+
+        function disp(propeller)
+            fprintf("Propeller ""%s""\n" + ...
+                    "\tpitch = %.4f m\n" + ...
+                    "\td_prop = %.4f m\n" + ...
+                    "\tW = %.3f kg\n", propeller.name, propeller.pitch, propeller.d_prop, propeller.W);
+        end
     end
 
     methods (Access = private)
