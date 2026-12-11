@@ -1,0 +1,45 @@
+---------------------
+Battery Data Configs.
+---------------------
+BEGIN INSTRUCTIONS
+1) Read the variable descriptions below:
+	W:			weight,							(kg)
+	capacity:		capacity,						(mAh)
+	CRate:			max continuous discharge rate,				(1/hr)
+	V:			nominal pack voltage,					(V)
+	cells:			number of cells in series,				(~)
+	
+2) To add a new config., copy the format below.
+
+\EXAMPLE\
+exampleVariableName1 = exampleValue
+exampleVariableName2 = exampleValue
+\END\
+
+3) Separate configs. as shown below
+
+\CONFIG1\
+<properties>
+\END\
+
+\CONFIG2\
+<properties>
+\END\
+
+END INSTRUCTIONS
+%
+\Spektrum_2200mAh_3S_30C\
+W = 0.225
+capacity = 2200
+CRate = 30
+V = 11.1
+cells = 3
+\END\
+
+\LiperiorEndurance_6000mAh_3S_80C\
+W = 0.440
+capacity = 6000
+CRate = 80
+V = 11.1
+cells = 3
+\END\

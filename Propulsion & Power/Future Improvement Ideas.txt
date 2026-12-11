@@ -1,3 +1,4 @@
 Future Improvement Ideas
-1) Move airfoil performance data tabulated values spreadsheets into one folder and match its structure to that of
-	the motor performance data values
+1) Sources for every equation used, listed in each file's Sources section
+2) Takeoff rotation: SR = 3 vTakeoff is the ground covered in 3 s, but tRotation is 1 s. Check which one Raymer's
+	small-aircraft guidance supports and make them match

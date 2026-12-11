@@ -1,0 +1,36 @@
+---------------------
+Receiver Data Configs.
+---------------------
+BEGIN INSTRUCTIONS
+1) Read the variable descriptions below:
+	W:			weight,							(kg)
+	I_operating:		nominal operating current drawn from the BEC,		(A)
+	V_min:			min operating voltage, optional				(V)
+	V_max:			max operating voltage, optional				(V)
+	Anything after a value on its line is ignored, so sources can go there
+	
+2) To add a new config., copy the format below.
+
+\EXAMPLE\
+exampleVariableName1 = exampleValue
+exampleVariableName2 = exampleValue
+\END\
+
+3) Separate configs. as shown below
+
+\CONFIG1\
+<properties>
+\END\
+
+\CONFIG2\
+<properties>
+\END\
+
+END INSTRUCTIONS
+%
+\FrSky_Archer_R10Plus\
+W = 0.013   (https://www.getfpv.com/radios/receivers/frsky-archer-r10-2-4ghz-receiver.html)
+I_operating = 0.1   (listed as under 100 mA at 5 V)
+V_min = 3.5
+V_max = 10   (most listings say 12 V, some say 10 V, so the lower one is used)
+\END\

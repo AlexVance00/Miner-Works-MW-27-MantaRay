@@ -1,0 +1,68 @@
+------------------------
+<Datatype> Data Configs.
+------------------------
+BEGIN INSTRUCTIONS
+1) Read the variable descriptions below:
+	Icont:	continuous current,				(A)
+	W:	weight,						(kg)
+	type:	"brushless" or "brushed"			(~)
+	VBEC:	BEC (battery elimination circuit) voltage	(V)
+	IBEC:	BEC continuous current rating, optional	(A)
+	Anything after a value on its line is ignored, so sources can go there
+	
+2) To add a new config., copy the format below. If the variable value isn't a constant, set the value
+	to "<filename>" or "correlation". If they are tabulated values dependent on some other independent
+	variable, choose "<filename>" except replace <filename> with the filename of a .xlsx file that
+	stores those tabulated values. Go to tabulatedValuesTemplate.xlsx to see an example format of
+	how to set one of those up. If the values are more complicated than that and are dependent on a
+	correlation, perhaps from some research paper, choose "correlation", and that will indicate the
+	correlation is stored in that specific configs. subclass in MATLAB.
+
+\EXAMPLE\
+exampleVariableName1 = exampleValue
+exampleVariableName2 = exampleValue
+\END\
+
+3) Separate configs. as shown below
+
+\CONFIG1\
+<properties>
+\END\
+
+\CONFIG2\
+<properties>
+\END\
+
+END INSTRUCTIONS
+%
+\Aerostar_RVS_G2_20A\
+Icont = 20   (https://hobbyking.com/aerostar-20a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.025   (estimate, weight not checked)
+type = "brushless"
+VBEC = 6   (adjustable, 5 to 6 V)
+IBEC = 4
+\END\
+
+\Cobra_22A\
+Icont = 22
+W = 0.0242
+type = "brushless"
+VBEC = 5
+IBEC = NaN   (not looked up yet)
+\END\
+
+\Aerostar_RVS_G2_30A\
+Icont = 30   (40 A burst for 10 s, 2 to 4S. https://hobbyking.com/aerostar-30a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.025   (estimate, weight not found)
+type = "brushless"
+VBEC = 6   (SBEC, adjustable 5 to 6 V)
+IBEC = 4
+\END\
+
+\Aerostar_RVS_G2_40A\
+Icont = 40   (55 A burst for 10 s, 2 to 4S. https://hobbyking.com/aerostar-40a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.037
+type = "brushless"
+VBEC = 6   (SBEC, adjustable 5 to 6 V)
+IBEC = 4
+\END\

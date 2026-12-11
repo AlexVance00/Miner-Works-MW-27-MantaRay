@@ -1,0 +1,52 @@
+---------------------
+Airfoil Data Configs.
+---------------------
+BEGIN INSTRUCTIONS
+1) Read the variable descriptions below:
+	a0:			2D lift curve slope,					(1/Degrees)
+	alpha_L0:		airfoil zero lift angle of attack,			(Degrees)
+	polar:			.xlsx file in data/airfoil with columns alpha (Degrees), c_d, and c_l.
+					Leave out the c_l column to compute c_l from a0 and alpha_L0
+	
+2) To add a new config., copy the format below. If the variable value isn't a constant, set the value
+	to "<filename>" or "correlation". If they are tabulated values dependent on some other independent
+	variable, choose "<filename>" except replace <filename> with the filename of a .xlsx file that
+	stores those tabulated values. Go to tabulatedValuesTemplate.xlsx to see an example format of
+	how to set one of those up. If the values are more complicated than that and are dependent on a
+	correlation, perhaps from some research paper, choose "correlation", and that will indicate the
+	correlation is stored in that specific configs. subclass in MATLAB.
+
+\EXAMPLE\
+exampleVariableName1 = exampleValue
+exampleVariableName2 = exampleValue
+\END\
+
+3) Separate configs. as shown below
+
+\CONFIG1\
+<properties>
+\END\
+
+\CONFIG2\
+<properties>
+\END\
+
+END INSTRUCTIONS
+%
+\NACA2412\
+a0 = 0.1009
+alpha_L0 = -2.320
+polar = "NACA2412.xlsx"
+\END\
+
+\E210\
+a0 = 0.1095
+alpha_L0 = -5
+polar = "E210.xlsx"
+\END\
+
+\e193r3\
+a0 = 0.0939
+alpha_L0 = -3.25
+polar = "e193r3.xlsx"
+\END\
