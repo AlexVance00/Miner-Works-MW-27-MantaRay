@@ -1,5 +1,30 @@
-% Calculation trace: known values and the quantities derived from them. Run
-% by flightEnvelopeSizer.m (it's a script so it can see that workspace)
+% Calculation trace, part 1: opens the trace file, writes the known
+% inputs and component data, the powertrain calibration, the takeoff
+% weight build-up, and the derived values (b, AR, unit conversions)
+% -------------------------------------------------------------------------
+% Dependencies
+%   1) CalcTrace.m, through the tracer object made in traceInputs.m
+%   2) The variables of simulateConfiguration.m. This is a script, not a
+%       function, so it runs in that function's workspace and sees them
+% -------------------------------------------------------------------------
+% Assumptions
+%   1) Only run from simulateConfiguration.m with flagCalcTrace on
+% -------------------------------------------------------------------------
+% Comments
+%   1) Run once, at the end of section 3. Makes the tracer object
+%   2) Apart from tracer, variables made here start with tr_ so they
+%       don't overwrite the sizing script's own
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% MATLAB Version R2025a, also compatible with:
+%   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
+
 tracer = CalcTrace(calcTraceFile);
 tracer.section("KNOWN VALUES");
 tracer.sub("Manual inputs (section 1)");
@@ -99,6 +124,6 @@ for tr_i = 1:numel(aeroModels)
         tracer.equation("alphaL0", "alphaL0_deg / 180 * pi", tr_aero.alphaL0, "rad", "alphaL0_deg", airfoil.alpha_L0);
         tracer.note("CLmax = %.6g, knockdown times the airfoil's highest 2D cl (limited to the sim table if it supplies drag)", tr_aero.CLmax);
     else
-        tracer.note("CLmax = %.6g, the highest CL in the %s table", tr_aero.CLmax, wingBodySim.name);
+        tracer.note("CLmax = %.6g, the highest CL in the %s table", tr_aero.CLmax, wingBody.name);
     end
 end

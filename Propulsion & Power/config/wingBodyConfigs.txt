@@ -1,5 +1,5 @@
 ---------------------
-Wing-Body Sim Data Configs.
+Wing-Body Data Configs.
 ---------------------
 BEGIN INSTRUCTIONS
 1) Read the variable descriptions below:

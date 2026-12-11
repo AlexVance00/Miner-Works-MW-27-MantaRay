@@ -1,36 +1,54 @@
 function data = GetConfigData(args)
-% Reads a config. file, searches for the config. by name, which is passed
-% in as an argument, and returns a struct containing the data, or an
-% identifier that indicates that property is calculated as the output of a
-% method specific to that configs. subclass dependent on state conditions.
-%                                                    Returns data as struct
+% Reads one or more configs from a config file and returns their values
+% as a struct array, one element per config name.
+%
+% Usage
+%   data = GetConfigData(configFile = 'motorConfigs.txt', configName = 'Cobra_C3510_16')
 % -------------------------------------------------------------------------
 % Arguments
-%   1) configFile = config. file name, pass as string
-%   2) configName = name of specific config. in config. file, pass as
-%       string or char
+%   1) configFile = config file name, string or char. Found by searching
+%       the project folder
+%   2) configName = name(s) of configs in that file, string or char,
+%       scalar or array
 % -------------------------------------------------------------------------
 % Dependencies
-%   #) <Dependency>
+%   1) The config files in config/ and any spreadsheets they name
 % -------------------------------------------------------------------------
 % Assumptions
-%   #) <Assumption>
+%   1) Config file layout: instructions, then a line holding only '%',
+%       then configs, each starting with \Name\ and ending with \END\
+%   2) Each config line is 'name = value' with single spaces around '='.
+%       Only the third space-separated word is read, so anything after
+%       the value on that line is ignored (it works as a note)
+%   3) Values are evaluated as MATLAB expressions, so text needs quotes
+%   4) Searches find the first match in the project folder, so file
+%       names need to be unique
 % -------------------------------------------------------------------------
-% Document Version 2.2, former versions:
+% Comments
+%   1) A text value that names a .xlsx file in the project is read into a
+%       struct with one field per column header, plus a 'file' field
+%   2) A text value naming any other file is kept as the file name
+%   3) The value 'correlation' is returned as 'flagCorrelation', telling
+%       the calling class to compute that property itself
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 2.3, former versions:
+%   - 2.2
 %   - 2.1
 %   - 2.0
 %   - 1.0
+% 2.3: searches from the project folder (one up from src/)
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
 % -------------------------------------------------------------------------
 
-    % Allows arguments to be optional and assigned in the function call
-    %   as in: FunctionTemplate(<arg_name> = <arg_val>, ...)
-
-    % List all argument names
+    % Named arguments, called as GetConfigData(configFile = ..., configName = ...)
     arguments
         args.configFile = []; % Should NOT be vector input
         args.configName = []; % Can be vector input

@@ -1,18 +1,51 @@
-% Library of performance analysis methods
+% Library of static performance methods, called as
+% PerformanceUtils.<method>(...). The main ones, in the order
+% simulateConfiguration.m uses them:
+%   stallSpeed            speed where lift at CLmax equals weight
+%   thrustPowerAvailable  thrust and power vs speed and RPM from prop data
+%   thrustPowerRequired   drag and power required vs speed
+%   excessThrustPower     available minus required
+%   plotExcess            surface plots of excess thrust and power
+%   powerState            RPM, throttle, current and battery power to make
+%                         a required thrust at a speed
+%   feasibleState         powerState, or the nearest thrust the system can
+%                         deliver if the one asked for is out of reach
+%   maxThrustState        operating point at max RPM
+%   printPowerState       prints a state and warns about current limits
+%   phaseEnergy           energy, average and peak power over a phase
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) MotorPropAssy.m Version 1.0
-%   2) ESC.m Version 1.0
-%   3) AeroModel.m Version 1.0 (thrustPowerRequired)
+%   1) MotorPropAssy.m and ESC.m (power states)
+%   2) AeroModel.m (thrustPowerRequired)
+% -------------------------------------------------------------------------
+% Assumptions
+%   1) Motor model: V = RPM / kv + I R and I = Io + PShaft / (RPM / kv),
+%       with the calibrated REff and IoEff when the assembly has them
+%   2) Throttle is the PWM fraction of battery voltage the motor needs
+%   3) Thrust is shared equally between motors, and installed losses
+%       remove a fixed fraction of prop thrust
 % -------------------------------------------------------------------------
 % Comments
 %   1) All methods use SI units (m/s, N, W, A, V) unless stated otherwise.
-%       Convert from ft/s, lbf, etc. at the call site.
+%       Convert from ft/s, lbf, etc. where they're called
+%   2) Infeasible power states return feasible = false and NaN values
+%       rather than erroring
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 1.0
+% -------------------------------------------------------------------------
+% MATLAB Version R2025a, also compatible with:
+%   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
 % -------------------------------------------------------------------------
 classdef PerformanceUtils
     properties (Constant)
-        ft_per_m = 3.281;   % ft/m, same factor used in flightEnvelopeSizer.m
-        N_per_lbf = 4.448;  % N/lbf, same factor used in flightEnvelopeSizer.m
+        ft_per_m = 3.281;   % ft/m, same factor used in simulateConfiguration.m
+        N_per_lbf = 4.448;  % N/lbf, same factor used in simulateConfiguration.m
     end
 
     methods (Static)
@@ -416,7 +449,7 @@ classdef PerformanceUtils
         % powerState / feasibleState struct, plus a note if the thrust had
         % to be lowered, and a warning for each of the motor, ESC and battery
         % current ratings it goes over. The battery check is propulsion
-        % current only, section 7 of flightEnvelopeSizer adds the controls
+        % current only, section 7 of simulateConfiguration.m adds the controls
         % -----------------------------------------------------------------
             arguments
                 state (1,1) struct

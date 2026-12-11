@@ -1,20 +1,22 @@
-% Stores servo data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores servo data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/servoConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) servo_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/servoConfigs.txt
+%   2) GetConfigData.m
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) Meant to be used with servo motors and their performance data
-%       listing pages
+%   1) Meant for hobby servos and the current specs on their listing pages
+%   2) A servo draws stall current for its duty cycle and no-load current
+%       the rest of the time
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Servo objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
 %   2) dutyCycle isn't part of the configs. Pass it as an optional second
-%       argument (a scalar, or an array the same size as configName), or set
-%       it on the object after creation. It defaults to 0
+%       argument (a scalar, or an array the same size as configName), or
+%       set it on the object after creation. It defaults to 0
 %   3) averageCurrent() and averagePower() give the average draw of each
 %       servo at a supply voltage, from dutyCycle
 %   4) Any of the four voltage-specific currents may be NaN in the config.
@@ -23,6 +25,9 @@
 %       (held constant), then the optional I_Stall_Est / I_NoLoad_Est
 %       config values. If none exist it errors, naming the servo
 % -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
 % Document Version 1.2, earlier versions:
 %   - 1.1
 %   - 1.0
@@ -30,12 +35,12 @@
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Adrien Hartman
-
+% Developed by Adrien Hartman (adrienh01 on Github)
+% -------------------------------------------------------------------------
 classdef Servo
 
     properties (Constant)
-        configFile = "servo_data.txt";
+        configFile = "servoConfigs.txt";
     end
 
     properties (SetAccess = private)

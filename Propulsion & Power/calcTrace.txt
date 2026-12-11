@@ -106,11 +106,11 @@ DERIVED VALUES
       = 0.0023769 * 4.448 * 3.281^4
       = 1.22518 kg/m^3
 
---- Aero model: wingBodySim lift, wingBodySim drag ---
+--- Aero model: wingBody lift, wingBody drag ---
   Note: CLmax = 0.828, the highest CL in the VSPAERO_v6 table
 
 ========================================================================
-MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
+MODE ANALYSES: wingBody lift, wingBody drag | Payload
 ========================================================================
 
 --- Weight and stall speed ---
@@ -131,7 +131,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   SR = 3 * vTakeoff
       = 3 * 41.3519
       = 124.056 ft
-  CDTakeoff: lookup in wing-body sim (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CDTakeoff: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
   CDTakeoff = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0552 + (0.828 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
       = 0.0637 
@@ -254,7 +254,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL = W / (q * S)
       = 9.30341 / (2.49239 * 6.69)
       = 0.557957 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0347 + (0.557957 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
       = 0.0359138 
@@ -264,7 +264,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   gammaClimb = asin((TA - D) / W_SI)
       = asin((15.1862 - 2.66359) / 41.3816)
       = 0.307434 rad
-  alphaTrim: lookup in wing-body sim (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
+  alphaTrim: lookup in wing-body (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
   alphaTrim = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = (-2.41) + (0.557957 - 0.534) / (0.609 - 0.534) * ((-1.47) - (-2.41))
       = -2.10973 deg
@@ -344,7 +344,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
 
 --- Cruise ---
   Note: Max L/D is searched over 4001 CL values up to CLmax, the winner is CL = 0.68407
-  CDBest: lookup in wing-body sim (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CDBest: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
   CDBest = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
       = 0.0429048 
@@ -358,7 +358,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CLCruise = W * 2 / rho / v^2 / S
       = 9.30341 * 2 / 0.0023769 / 56.3889^2 / 6.69
       = 0.368 
-  CDCruise: lookup in wing-body sim (CL, CD), between rows (0.307, 0.0264) and (0.383, 0.0287)
+  CDCruise: lookup in wing-body (CL, CD), between rows (0.307, 0.0264) and (0.383, 0.0287)
   CDCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0264 + (0.368 - 0.307) / (0.383 - 0.307) * (0.0287 - 0.0264)
       = 0.0282461 
@@ -368,7 +368,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   TCruise = CD * q * S
       = 0.0282461 * 3.77893 * 6.69
       = 0.714089 lbf
-  alphaCruise: lookup in wing-body sim (CL, alpha), between rows (0.307, -5.24) and (0.383, -4.29)
+  alphaCruise: lookup in wing-body (CL, alpha), between rows (0.307, -5.24) and (0.383, -4.29)
   alphaCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = (-5.24) + (0.368 - 0.307) / (0.383 - 0.307) * ((-4.29) - (-5.24))
       = -4.4775 deg
@@ -452,7 +452,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL_15 = W / (q * S)
       = 9.30341 / (6.84102 * 6.69)
       = 0.20328 
-  CD_15: lookup in wing-body sim (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_15: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
   CD_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0237 + (0.20328 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
       = 0.0243843 
@@ -475,7 +475,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL_16 = W / (q * S)
       = 9.30341 / (7.34295 * 6.69)
       = 0.189385 
-  CD_16: lookup in wing-body sim (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_16: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
   CD_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0237 + (0.189385 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
       = 0.0241832 
@@ -579,7 +579,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL = n * W / (q * S)
       = 3 * 9.30341 / (5.14288 * 6.69)
       = 0.811206 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CD: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0552 + (0.811206 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
       = 0.0572116 
@@ -603,7 +603,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL = n * W / (q * S)
       = 1.41421 * 9.30341 / (3.77893 * 6.69)
       = 0.520431 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CD: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0314 + (0.520431 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
       = 0.0341029 
@@ -688,7 +688,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL = W / (q * S)
       = 9.30341 / (3.29186 * 6.69)
       = 0.422449 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
+  CD: lookup in wing-body (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0287 + (0.422449 - 0.383) / (0.459 - 0.383) * (0.0314 - 0.0287)
       = 0.0301015 
@@ -731,7 +731,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CL = W / (q * S)
       = 9.30341 / (2.83839 * 6.69)
       = 0.489941 
-  CDClean: lookup in wing-body sim (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDClean: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
   CDClean = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
       = 0.0327614 
@@ -834,7 +834,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
   CLRoll = CLGround + paddles * dCL
       = 0.3 + 0 * 0
       = 0.3 
-  CDGround: lookup in wing-body sim (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
+  CDGround: lookup in wing-body (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
   CDGround = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0248 + (0.3 - 0.232) / (0.307 - 0.232) * (0.0264 - 0.0248)
       = 0.0262507 
@@ -864,7 +864,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | Payload
       = 14.2789 W
 
 ========================================================================
-MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
+MODE ANALYSES: wingBody lift, wingBody drag | No payload
 ========================================================================
 
 --- Weight and stall speed ---
@@ -885,7 +885,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   SR = 3 * vTakeoff
       = 3 * 40.0106
       = 120.032 ft
-  CDTakeoff: lookup in wing-body sim (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CDTakeoff: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
   CDTakeoff = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0552 + (0.828 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
       = 0.0637 
@@ -1008,7 +1008,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL = W / (q * S)
       = 8.70966 / (2.38187 * 6.69)
       = 0.546585 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0347 + (0.546585 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
       = 0.0353376 
@@ -1018,7 +1018,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   gammaClimb = asin((TA - D) / W_SI)
       = asin((15.4854 - 2.50464) / 38.7406)
       = 0.341677 rad
-  alphaTrim: lookup in wing-body sim (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
+  alphaTrim: lookup in wing-body (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
   alphaTrim = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = (-2.41) + (0.546585 - 0.534) / (0.609 - 0.534) * ((-1.47) - (-2.41))
       = -2.25227 deg
@@ -1098,7 +1098,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
 
 --- Cruise ---
   Note: Max L/D is searched over 4001 CL values up to CLmax, the winner is CL = 0.68407
-  CDBest: lookup in wing-body sim (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CDBest: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
   CDBest = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
       = 0.0429048 
@@ -1112,7 +1112,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CLCruise = W * 2 / rho / v^2 / S
       = 8.70966 * 2 / 0.0023769 / 54.5599^2 / 6.69
       = 0.368 
-  CDCruise: lookup in wing-body sim (CL, CD), between rows (0.307, 0.0264) and (0.383, 0.0287)
+  CDCruise: lookup in wing-body (CL, CD), between rows (0.307, 0.0264) and (0.383, 0.0287)
   CDCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0264 + (0.368 - 0.307) / (0.383 - 0.307) * (0.0287 - 0.0264)
       = 0.0282461 
@@ -1122,7 +1122,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   TCruise = CD * q * S
       = 0.0282461 * 3.53775 * 6.69
       = 0.668515 lbf
-  alphaCruise: lookup in wing-body sim (CL, alpha), between rows (0.307, -5.24) and (0.383, -4.29)
+  alphaCruise: lookup in wing-body (CL, alpha), between rows (0.307, -5.24) and (0.383, -4.29)
   alphaCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = (-5.24) + (0.368 - 0.307) / (0.383 - 0.307) * ((-4.29) - (-5.24))
       = -4.4775 deg
@@ -1206,7 +1206,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL_15 = W / (q * S)
       = 8.70966 / (6.78327 * 6.69)
       = 0.191927 
-  CD_15: lookup in wing-body sim (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_15: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
   CD_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0237 + (0.191927 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
       = 0.02422 
@@ -1229,7 +1229,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL_16 = W / (q * S)
       = 8.70966 / (7.29507 * 6.69)
       = 0.178462 
-  CD_16: lookup in wing-body sim (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_16: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
   CD_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0237 + (0.178462 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
       = 0.0240251 
@@ -1333,7 +1333,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL = n * W / (q * S)
       = 3 * 8.70966 / (4.7223 * 6.69)
       = 0.827072 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CD: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0552 + (0.827072 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
       = 0.0633413 
@@ -1357,7 +1357,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL = n * W / (q * S)
       = 1.41421 * 8.70966 / (3.53775 * 6.69)
       = 0.520431 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CD: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0314 + (0.520431 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
       = 0.0341029 
@@ -1442,7 +1442,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL = W / (q * S)
       = 8.70966 / (3.08178 * 6.69)
       = 0.422449 
-  CD: lookup in wing-body sim (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
+  CD: lookup in wing-body (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0287 + (0.422449 - 0.383) / (0.459 - 0.383) * (0.0314 - 0.0287)
       = 0.0301015 
@@ -1485,7 +1485,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CL = W / (q * S)
       = 8.70966 / (2.65725 * 6.69)
       = 0.489941 
-  CDClean: lookup in wing-body sim (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDClean: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
   CDClean = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
       = 0.0327614 
@@ -1588,7 +1588,7 @@ MODE ANALYSES: wingBodySim lift, wingBodySim drag | No payload
   CLRoll = CLGround + paddles * dCL
       = 0.3 + 0 * 0
       = 0.3 
-  CDGround: lookup in wing-body sim (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
+  CDGround: lookup in wing-body (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
   CDGround = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0248 + (0.3 - 0.232) / (0.307 - 0.232) * (0.0264 - 0.0248)
       = 0.0262507 
@@ -1691,7 +1691,7 @@ CONTROL SYSTEM POWER
       = 22.5176 W
 
 ========================================================================
-ENERGY AND BATTERY: wingBodySim lift, wingBodySim drag | Payload
+ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload
 ========================================================================
 
 --- Propulsion energy by mode ---
@@ -1753,7 +1753,7 @@ ENERGY AND BATTERY: wingBodySim lift, wingBodySim drag | Payload
       = 62.6069 A
 
 ========================================================================
-ENERGY AND BATTERY: wingBodySim lift, wingBodySim drag | No payload
+ENERGY AND BATTERY: wingBody lift, wingBody drag | No payload
 ========================================================================
 
 --- Propulsion energy by mode ---
@@ -1815,12 +1815,12 @@ ENERGY AND BATTERY: wingBodySim lift, wingBodySim drag | No payload
       = 62.7544 A
 
 ========================================================================
-GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | Payload
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | Payload
 ========================================================================
 
 --- Best glide ---
   Note: Searched over 4001 CL values, the winner is CL = 0.68407
-  CD: lookup in wing-body sim (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CD: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
       = 0.0429048 
@@ -1839,7 +1839,7 @@ GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | Payload
 
 --- Min sink ---
   Note: Searched over 4001 CL values, the winner is CL = 0.757007
-  CD: lookup in wing-body sim (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
+  CD: lookup in wing-body (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0479 + (0.757007 - 0.757) / (0.806 - 0.757) * (0.0552 - 0.0479)
       = 0.0479011 
@@ -1979,12 +1979,12 @@ GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | Payload
       = 0 W
 
 ========================================================================
-GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | No payload
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | No payload
 ========================================================================
 
 --- Best glide ---
   Note: Searched over 4001 CL values, the winner is CL = 0.68407
-  CD: lookup in wing-body sim (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CD: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
       = 0.0429048 
@@ -2003,7 +2003,7 @@ GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | No payload
 
 --- Min sink ---
   Note: Searched over 4001 CL values, the winner is CL = 0.757007
-  CD: lookup in wing-body sim (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
+  CD: lookup in wing-body (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
   CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
       = 0.0479 + (0.757007 - 0.757) / (0.806 - 0.757) * (0.0552 - 0.0479)
       = 0.0479011 
@@ -2143,7 +2143,7 @@ GLIDE AND MAX THRUST: wingBodySim lift, wingBodySim drag | No payload
       = 0 W
 
 ========================================================================
-ENDURANCE: wingBodySim lift, wingBodySim drag | Payload
+ENDURANCE: wingBody lift, wingBody drag | Payload
 ========================================================================
   EUsable = batteryEnergy * (1 - finalChargePct / 100)
       = 66.6 * (1 - 30 / 100)
@@ -2162,7 +2162,7 @@ ENDURANCE: wingBodySim lift, wingBodySim drag | Payload
       = 14.6409 min
 
 ========================================================================
-ENDURANCE: wingBodySim lift, wingBodySim drag | No payload
+ENDURANCE: wingBody lift, wingBody drag | No payload
 ========================================================================
   EUsable = batteryEnergy * (1 - finalChargePct / 100)
       = 66.6 * (1 - 30 / 100)

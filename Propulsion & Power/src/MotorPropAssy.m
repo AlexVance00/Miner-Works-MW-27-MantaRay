@@ -1,31 +1,48 @@
-% Stores complicated data for configuration combining motor and propeller
-% into one structure
+% Pairs a motor with a propeller and stores their combined performance.
+% For each battery configuration the pair can run on (3S, 4S, ...), it
+% keeps the max RPM from the motor's bench test, the prop's performance
+% blocks up to that RPM, and the bench test point itself.
+%
+% Usage
+%   assy = MotorPropAssy(motorConfigName, propConfigName)
+%   assy = assy.calibratePowertrain()  % optional, fits REff and IoEff
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) Propeller.m Version 1.0
-%   2) Motor.m Version 1.0
+%   1) Motor.m
+%   2) Propeller.m
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) motorConfigName and propConfigName will be 2D and the same
-%   length
+%   1) motorConfigName and propConfigName have the same number of
+%       elements, and element k of each is paired
+%   2) Pack voltage is 3.7 V per cell (nominal)
+%   3) If the motor's max RPM falls between two of the prop's RPM blocks,
+%       the top block is interpolated linearly between them
+%   4) calibratePowertrain() takes the bench test as measured at the ESC
+%       input, so the fitted REff and IoEff absorb the ESC, motor and
+%       wiring losses together (etaESC = 1)
 % -------------------------------------------------------------------------
 % Comments
-%   1) perfData contains performance data resulting from combining the
-%   motor with the propeller, and has 1 field per compatible battery
-%   configuration the motor and propeller can run with. For example, if a
-%   motor and prop can be used together either with a 3S power plant or a
-%   4S one, perfData will have a "Battery3S" field and a "Battery4S" field
-%   2) If both are mx1, that's fine, and if motorConfigName is mx1 and
-%   propConfigName is 1xm, that's also fine. The returned array will be the
-%   same size as motorConfigName, mx1 in this example
+%   1) perfData has 1 field per compatible battery configuration, e.g.
+%       perfData.Battery3S. Each holds V, RPMmax, the RPM blocks (fields
+%       named RPM<number>, each with v, T, P, Pe), bench, and after
+%       calibration, calibration
+%   2) If both inputs are mx1, or one is mx1 and the other 1xm, the
+%       returned array is the same size as motorConfigName
+%   3) Calibration: REff = (Vbench - RPMbench / kv) / Ibench and
+%       IoEff = Ibench - Pprop / (RPMbench / kv), where Pprop is the
+%       prop's static shaft power at RPMbench
 % -------------------------------------------------------------------------
-% Document Version 1.0, earlier versions:
-%   - <Version>
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef MotorPropAssy
 
     properties (Constant)

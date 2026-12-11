@@ -1,30 +1,37 @@
-% Stores propeller data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores propeller data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/propellerConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) propeller_data.txt
-%   2) GetConfigData.m Version 2.1
-%   3) Possibly various propeller performance data .txt files from https://www.apcprop.com/performance-data-new/?v=0b3b97fa6688
+%   1) config/propellerConfigs.txt
+%   2) GetConfigData.m
+%   3) data/tabulated/propeller/: APC PER3 performance file, from
+%       https://www.apcprop.com/performance-data-new/
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) Performance data will come from .dat files from "Polar Diagrams" 
-%       PER3 analysis files from APC's website
+%   1) Performance data comes from APC's PER3 files ('Polar Diagrams'),
+%       one block of speed, thrust, power and efficiency per RPM
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Propeller objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+%   2) readPerfDataFile() splits the PER3 file into one struct per RPM
 % -------------------------------------------------------------------------
-% Document Version 1.0, earlier versions:
-%   - <Version>
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef Propeller
 
     properties (Constant)
-        configFile = "propeller_data.txt";
+        configFile = "propellerConfigs.txt";
     end
 
     properties (SetAccess = private)

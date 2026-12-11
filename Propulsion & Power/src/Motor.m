@@ -1,29 +1,36 @@
-% Stores motor data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores brushless motor data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/motorConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) motor_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/motorConfigs.txt
+%   2) GetConfigData.m
+%   3) data/tabulated/motor/: the motor's bench test spreadsheet, one row
+%       per prop and battery combination
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) Meant to be used with cobra motors and their performance data
-%       listing pages
+%   1) Meant for Cobra motors and the performance data on their listing
+%       pages
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Motor objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
 % -------------------------------------------------------------------------
-% Document Version 1.0, earlier versions:
-%   - <Version>
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef Motor
 
     properties (Constant)
-        configFile = "motor_data.txt";
+        configFile = "motorConfigs.txt";
     end
 
     properties (SetAccess = private)

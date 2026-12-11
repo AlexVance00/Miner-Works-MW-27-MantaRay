@@ -1,51 +1,76 @@
-% This script is meant to be used to size propulsion and power system
-% components based on estimated and known properties of an electric-powered
-% RC-controlled hobby scale aircraft. The workflow is as follows:
-% 0) Optional XFLR5 simulation parameter estimation (for obtaining
-%       estimations for airfoil coefficient curves)
-% 1) Initialize data for properties manually set by user
-% 2) Read in data from configs chosen by user
-% 3) Parse and clean all data (unit conversions, etc.)
-% 4) Analyze data and calculate thrust available, power available, thrust
-%       required (drag), and power required. Do this for operation modes
-%       both WITH and WITHOUT payload(s)
-% 5) Make surfplots for excess T and P for payload and no-payload cases,
-%       sweeping across v and RPM (Optional, set by flag)
-% 6) Calculate speed, thrust required, and power consumption for these operation modes both WITH and WITHOUT payload(s):
-%   i) Takeoff
-%   ii) Climb
-%   iii) Cruise
-%   iv) Max speed
-%   v) Banking
-%   vi) Descent
-%   vii) Landing
-% 7) Power consumption by system over mission duration
-% 8) Bonus characteristics:
-%   i) Glide ratio and sink rate
-%   ii) Max thrust (static and at stall speed)
-% 9) Endurance Estimate
+function results = simulateConfiguration(settings, configs, calcTraceFile)
+% Analyzes one configuration of components: sizes the propulsion and power
+% system of an electric RC aircraft and estimates how much of a mission one
+% battery charge covers. It builds the aircraft from the configs named in
+% configs, runs every flight mode with and without payload, and prints the
+% battery power each one draws. Called by EnduranceSim, which records what
+% it prints. Run runEnduranceSim.m rather than calling this directly.
+%
+% Arguments
+%   1) settings = struct from simSettings.m (aircraft, mission, flags)
+%   2) configs = one configuration's config names, as EnduranceSim.split
+%       makes from settings.configs
+%   3) calcTraceFile = file to write the calculation trace to (used only
+%       with settings.flagCalcTrace)
+%
+% Workflow (each step is a %% section below)
+%   1) Inputs: unpacks the settings, converts units, and prints them
+%   2) Read configs: loads each component from config/, calibrates the
+%       powertrain to its bench test, and totals the takeoff weight
+%   3) Parse data: thrust losses, and one AeroModel per entry in aeroCases
+%   4) Envelope: thrust and power available vs required over speed and
+%       RPM, for every aero model and weight case
+%   5) Surface plots of excess thrust and power (optional,
+%       flagMakeExcessSurfPlots)
+%   6) Flight modes, each giving speed, thrust and battery power:
+%        i) Takeoff      ii) Climb      iii) Cruise      iv) Max speed
+%        v) Turning      vi) Descent    vii) Landing
+%   7) Mission energy: propulsion energy by mode, plus the receiver and
+%       servos, and checks against battery capacity and current
+%   8) Bonus characteristics: best glide, min sink, and max thrust
+%       (static and at stall speed)
+%   9) Endurance: mission time and missions per charge
+%   Calculation trace (optional, flagCalcTrace): every equation, with its
+%       values subbed in, written to calcTraceFile
+%   Returns the results struct (case results, weights, components)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) Airfoil.m Version 2.0
-%   2) MotorPropAssy.m Version 1.0
-%   3) 
+%   1) src/: Airfoil.m, Motor.m, Propeller.m, MotorPropAssy.m, ESC.m,
+%       Receiver.m, Battery.m, Servo.m, WingBody.m, AeroModel.m,
+%       PerformanceUtils.m, GetConfigData.m
+%   2) config/: one *Configs.txt file per component type
+%   3) data/: tabulated (motor, propeller) and simulated (airfoil,
+%       wing-body) data that the configs point to
+%   4) trace/: CalcTrace.m and the trace*.m scripts (only with
+%       flagCalcTrace). They run in this function's workspace
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) 
-%   2) Various geometry values of the plane are estimated: c (only for Re
-%       and M estimations), b, S, W, e (Oswald efficiency factor), and
-%       eta_prop (propeller efficiency)
-%   3) Air density constant at operating altitude (all operating altitudes
-%       are low and close to each other, <= ~600 ft)
-%   4) Currently, only set up to analyze one configuration at a time. That
-%       is 1 airfoil, 1 motor, 1 propeller, 1 ESC
-%   5) 2 motors, 1 ESC per motor, 1 propeller per motor, same airfoil for
-%       entire vehicle
-%   6) 
+%   1) Some geometry values are estimates: b, S, WAirframe, and e
+%       (Oswald efficiency factor)
+%   2) Air density is constant at the operating altitude (all operating
+%       altitudes are low and close to each other, <= ~600 ft)
+%   3) One configuration per call: 1 airfoil, 1 motor, 1 propeller, 1 ESC,
+%       1 battery, and only the first battery configuration (e.g. 3S) the
+%       motor and prop support
+%   4) 2 motors, 1 ESC per motor, 1 propeller per motor, same airfoil for
+%       the entire vehicle
+%   5) WAirframe includes the payload but no prop or power system
+%       component. Component weights come from their configs
+%   6) Every mode except the takeoff roll is steady: thrust balances drag
+%       (plus the weight component in climb and descent) at constant speed
+%   7) The motor model runs at nominal battery voltage, 3.7 V per cell
+%   8) With flagCalibratePowertrain, the motor's bench test is taken as
+%       measured at the ESC input, so ESC losses are inside the fit
+%   9) Receiver and servo power is constant over the mission, with each
+%       servo at stall current for its duty cycle and no-load current
+%       otherwise
 % -------------------------------------------------------------------------
 % Comments
-%   1) Sources will be referenced as "source [#]" or similar
-%   2) Assumptions will be referenced as "assumption [#]" or similar
+%   1) Sources are referenced as 'source [#]' or similar
+%   2) Assumptions are referenced as 'assumption [#]' or similar
+%   3) Inputs are in ft, lbf, oz and s. PerformanceUtils works in SI, so
+%       values are converted where they're passed in
+%   4) Was flightEnvelopeSizer.m, which ran one configuration as a script
 % -------------------------------------------------------------------------
 % Sources
 %   1) http://www.braeunig.us/space/atmos.htm
@@ -55,86 +80,73 @@
 %   - R2024b
 % -------------------------------------------------------------------------
 % Developed by Alex Vance (AlexVance00 on Github) and Adrien Hartman
-% (adrienh01 on Github) partially with Claude Sonnet 5.5 
+% (adrienh01 on Github), partially with Claude Opus 5.5 (Medium)
 % -------------------------------------------------------------------------
 
-clc
-clear
-close all
-
-% Classes are in src/ and the calculation trace code in trace/
-addpath(fullfile(fileparts(mfilename("fullpath")), "src"), fullfile(fileparts(mfilename("fullpath")), "trace"));
-
-%% 0) XFLR5 Parameter Estimations
-% Settable flag for executing this section
-flagEstimateXFLR5Params = false;
-if flagEstimateXFLR5Params
-    fprintf("<strong>---------- XFLR5 Parameter Estimations ----------</strong>\n\n");
-    % This section aims to estimate Reynold's and Mach numbers for use in XFLR5
-    % analysis, can be used externally to obtain airfoil coefficient data
-    % Estimate chord (it's the characteristic length for Re  in this context)
-    ic = 12.73; % ft
-    % Convert chord from in to ft
-    ic = ic / 12;
-    % Need a nominal speed -> estimate
-    u = 50; % ft/s
-    % Need air kinematic viscosity, nu -> estimate (used standard atmosphere 
-    % conditions at sea level, source [1])
-    % Was able to find mu, dynamic viscosity. Use density to convert to
-    % kinematic
-    mu = 1.81206E-5; % Pa-s
-    rho = 1.22500; % kg/m^3
-    nu = mu / rho; % m^2/s
-    % Convert from m^2/s to ft^2/s
-    nu = nu  * 10.7639;
-    % Finally, estimate Reynold's Number
-    Re = ic * u / nu;
-    % Estimate Mach Number now
-    % Get temperature using source [1], estimating as that of standard
-    % atmosphere at sea level
-    T = 288; % K
-    % Convert from K to deg R
-    T = T * 1.8;
-    % Use common estimate for specific heat ratio of air
-    gammay = 1.4;
-    % Use common value for air's gas constant
-    R_air = 1716; % (lbf-ft)/(slug-deg R)
-    % Get speed of sound
-    a = sqrt(gammay * R_air * T); % ft/s
-    % Finally calculate Mach Number
-    M = u / a;
-    % Print estimated values
-    fprintf("Estimated Reynold's Number: %.2f\n", Re);
-    fprintf("Estimated Mach Number: %.5f\n", M);
-    % Clear variables so they don't mess with later work
-    clear ic u mu rho nu Re T gammay R_air a M flagEstimateXFLR5Params
-end
-
-%% 1) Manual data input
+%% 1) Inputs, from simSettings.m
 fprintf("\n<strong>---------- Manual Inputs ----------</strong>\n\n");
-% Geometry properties of aircraft
-b = 90;              % span, in
-S = 6.69;            % planform area, ft^2
-WAirframe = 105;     % weight with payload but without any prop or power system
-                     % component, oz. Their weights are added in section 2
-Wp = 9.5;            % payload weight, oz
-e = 0.67;            % Oswald efficiency factor
-CD0 = 0.06;          % Parasite drag coefficient
-% Convert units for
-    % b from in to ft
+% Unpack the settings used below (simSettings.m says what each one is)
+b = settings.b;
+S = settings.S;
+WAirframe = settings.WAirframe;
+Wp = settings.Wp;
+e = settings.e;
+CD0 = settings.CD0;
+numMotors = settings.numMotors;
+installedThrustLosses = settings.installedThrustLosses;
+flagApplyThrustLosses = settings.flagApplyThrustLosses;
+flagCalibratePowertrain = settings.flagCalibratePowertrain;
+flagMakeExcessSurfPlots = settings.flagMakeExcessSurfPlots;
+aeroCases = settings.aeroCases;
+flagRunAirfoilCases = settings.flagRunAirfoilCases;
+flagRunWingBodyCases = settings.flagRunWingBodyCases;
+CLmaxKnockdown = settings.CLmaxKnockdown;
+minCruiseToStallRatio = settings.minCruiseToStallRatio;
+operatingAltitude = settings.operatingAltitude;
+durationCruise = settings.durationCruise;
+durationMaxSpeed = settings.durationMaxSpeed;
+durationTurning = settings.durationTurning;
+turnBankAngleDeg = settings.turnBankAngleDeg;
+nMaxStructural = settings.nMaxStructural;
+flagPlotTurnRate = settings.flagPlotTurnRate;
+descentAngleDeg = settings.descentAngleDeg;
+descentSpeedRatio = settings.descentSpeedRatio;
+hObstacleLanding = settings.hObstacleLanding;
+approachAngleDeg = settings.approachAngleDeg;
+approachSpeedRatio = settings.approachSpeedRatio;
+flareSpeedRatio = settings.flareSpeedRatio;
+touchdownSpeedRatio = settings.touchdownSpeedRatio;
+tFreeRoll = settings.tFreeRoll;
+muLandingRoll = settings.muLandingRoll;
+CLLandingRoll = settings.CLLandingRoll;
+flagReverseThrust = settings.flagReverseThrust;
+reverseThrustFraction = settings.reverseThrustFraction;
+flagDragPaddles = settings.flagDragPaddles;
+flagDragPaddlesOnApproach = settings.flagDragPaddlesOnApproach;
+SDragPaddles = settings.SDragPaddles;
+CDPaddleFlat = settings.CDPaddleFlat;
+dCLDragPaddles = settings.dCLDragPaddles;
+DF = settings.DF;
+finalChargePct = settings.finalChargePct;
+VServos = settings.VServos;
+etaBEC = settings.etaBEC;
+flagCalcTrace = settings.flagCalcTrace;
+rho = settings.rho;
+
+% Unit conversions: b from in to ft, Wp from oz to lbf
 b = b / 12;
-    % Wp from oz to lbf
 Wp = Wp / 16;
-% Calculate aspect ratio, AR
+% Aspect ratio
 AR = b^2 / S;
-% Store geometry properties in struct for easy parsing into methods
+% Geometry in one struct, the form AeroModel and PerformanceUtils take it in
 geom.b = b;
 geom.S = S;
 geom.Wp = Wp;
 geom.e = e;
 geom.AR = AR;
 geom.CD0 = CD0;
-% Convert some geom props to SI for later
+% SI copy for AeroModel and PerformanceUtils, which work in SI. W and W0
+% are added to both structs in section 2, once component weights are known
 ft_per_m = PerformanceUtils.ft_per_m;   % ft/m
 N_per_lbf = PerformanceUtils.N_per_lbf; % N/lbf
 geom_SI = geom;
@@ -142,113 +154,16 @@ geom_SI.b = geom.b ./ ft_per_m;
 geom_SI.S = geom.S ./ ft_per_m.^2;
 geom_SI.Wp = geom.Wp .* N_per_lbf;
 
-% Motor assumptions & settings
-eta_prop = 0.8; % efficiency factor
-numMotors = 2;
-installedThrustLosses = 20; % As percent (%)
-% Settable flag for applying thrust losses in calculations
-flagApplyThrustLosses = true; % Applies all or no thrust losses
-
-% true: calibrate the whole chain from the ESC input to the prop (ESC, motor
-% and wiring together) to the motor's bench test with this prop. false:
-% config values of R and I_o with the estimated ESC efficiency. Run both ways
-% to compare
-flagCalibratePowertrain = true;
-
-% Flag for making surfplots for excess T and P for payload and no-payload
-% weight cases
-flagMakeExcessSurfPlots = false;
-
-% Aero source cases. Each entry is one aero model, and section 4 runs every
-% aero model against every weight case. Comment lines in/out to choose what
-% to run.
-%   liftSource: "airfoil" (finite-wing lift curve from the airfoil, CLmax
-%       from the airfoil's max 2D cl) or "wingBodySim" (simulated wing-body table)
-%   dragSource: "estimate" (CD0 + CL^2/(pi e AR) from the inputs above),
-%       "wingBodySimCD0" (simulated CD0(CL) + induced drag from e), or
-%       "wingBodySim" (simulated total CD)
-aeroCases = struct("liftSource", {}, "dragSource", {});
-aeroCases(end+1) = struct("liftSource", "airfoil",     "dragSource", "estimate");
-% aeroCases(end+1) = struct("liftSource", "airfoil",     "dragSource", "wingBodySimCD0");
-% aeroCases(end+1) = struct("liftSource", "airfoil",     "dragSource", "wingBodySim");
-% aeroCases(end+1) = struct("liftSource", "wingBodySim", "dragSource", "estimate");
-% aeroCases(end+1) = struct("liftSource", "wingBodySim", "dragSource", "wingBodySimCD0");
-aeroCases(end+1) = struct("liftSource", "wingBodySim", "dragSource", "wingBodySim");
-% Turn whole groups of aero cases on/off. Airfoil-based = neither lift nor
-% drag uses the wing-body sim. Anything using the sim (including mixed cases
-% like airfoil lift + sim drag) counts as wing-body sim-based
-flagRunAirfoilCases = false;
-flagRunWingBodySimCases = true;
-% Apply the flags to the list above
-isSimCase = [aeroCases.liftSource] == "wingBodySim" | startsWith([aeroCases.dragSource], "wingBodySim");
-aeroCases = aeroCases((flagRunAirfoilCases & ~isSimCase) | (flagRunWingBodySimCases & isSimCase));
+% Keep the aero cases whose group is turned on
+isSimCase = [aeroCases.liftSource] == "wingBody" | startsWith([aeroCases.dragSource], "wingBody");
+aeroCases = aeroCases((flagRunAirfoilCases & ~isSimCase) | (flagRunWingBodyCases & isSimCase));
 if isempty(aeroCases)
     error("No aero cases enabled: check the flags and the commented-out aeroCases entries");
 end
-% Factor applied to the airfoil's max 2D cl to get CLmax (1 = no knockdown).
-% Doesn't affect the simulated CLmax
-CLmaxKnockdown = 1;
-% Minimum cruise speed as a multiple of stall speed. If max L/D cruise is
-% slower than this, cruise is bumped up to this multiple of vStall
-minCruiseToStallRatio = 1.5;
-% Altitude above the ground that the climb ends at, ft. Climb time is the
-% time to gain whatever height the takeoff transition doesn't already give
-operatingAltitude = 200; % ft
-% Durations of the modes whose time isn't calculated, s
-durationCruise = 567; % s
-durationMaxSpeed = 120; % s
-durationTurning = 60; % s, total time spent turning, placeholder
-turnBankAngleDeg = 45; % deg, bank angle of the level turn used for the turning power
-% Level turns (Raymer [2])
-nMaxStructural = 3; % structural load factor limit, placeholder
-flagPlotTurnRate = false; % plot turn rate vs speed (stall to max speed) for each case, marks corner speed
+% Drag paddles' change in CD, based on the planform area
+dCDDragPaddles = CDPaddleFlat * SDragPaddles / S;
 
-% Descent (6vi) and landing (6vii), after Raymer [2] sec. 17.9. Anything
-% here that isn't set in stone is up to the designer
-descentAngleDeg = 5; % deg, steady descent flight path angle asked for. If the
-                     % airframe can't hold it unpowered (needs less drag than it
-                     % has), it glides at its own idle angle instead
-descentSpeedRatio = 1.4; % descent speed / Vstall
-hObstacleLanding = 20; % ft, obstacle height cleared on approach (Raymer: 50 ft for FAR 23), placeholder
-approachAngleDeg = 3; % deg, approach flight path angle (Raymer: usually 3 deg)
-approachSpeedRatio = 1.3; % approach speed / Vstall
-flareSpeedRatio = 1.23; % flare speed / Vstall (Raymer)
-touchdownSpeedRatio = 1.15; % touchdown speed / Vstall (Raymer)
-tFreeRoll = 1; % s, free roll after touchdown before braking, no deceleration (Raymer)
-muLandingRoll = 0.04; % ground friction coefficient on rollout. Raymer: 0.3 to 0.5 with wheel brakes
-CLLandingRoll = 0.3; % CL on the ground during rollout (aircraft on its wheels), placeholder
-% Reverse thrust (ESC supports it)
-flagReverseThrust = false; % include reverse thrust during the braking roll
-reverseThrustFraction = 0.4; % reverse thrust as a fraction of max forward thrust at the same speed,
-                             % placeholder (reversed props are inefficient). Assumes the motor
-                             % runs at full throttle in reverse, so battery power is that of max forward thrust
-% Drag paddles on landing, modeled as flat plates normal to the flow
-flagDragPaddles = false; % deploy drag paddles during the landing rollout
-flagDragPaddlesOnApproach = false; % also deploy them during approach and flare (needs flagDragPaddles)
-SDragPaddles = 0.25; % ft^2, total frontal area of all paddles, placeholder
-CDPaddleFlat = 1.2; % drag coefficient of a flat plate normal to the flow, based on its own area
-dCLDragPaddles = 0; % change in CL from paddles (negative for downforce), placeholder. 0 gives no credit for downforce
-dCDDragPaddles = CDPaddleFlat * SDragPaddles / S; % change in CD, based on the planform area
-
-% Power plant (section 7)
-DF = 1.2; % design factor on required battery energy capacity
-finalChargePct = 30; % pct of full charge to not take the battery below, so as not to damage it
-VServos = 6; % V, servo supply voltage
-etaBEC = 0.85; % efficiency of the BEC feeding the receiver and servos (from Adrien's assumptions)
-% Servos, one entry per servo config (servo configs are named in section 2)
-% 6 control surface, 6 bay door and LG fold-downs, 1 payload release, 1 front LG steering, 3 LG extenders
-servoCounts = [6, 6, 1, 1, 3]; % how many of each servo
-servoDutyCycles = [0.05, 0.02, 0.01, 0.01, 0.01]; % fraction of time each type is under load
-
-% Calculation trace
-flagCalcTrace = true; % true: write every calculation (equation, values subbed in,
-                       % result) to calcTraceFile, for checking the math by hand
-calcTraceFile = "calcTrace.txt";
-
-% Atmospheric properties
-rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
-
-% Print out what parameters were set to
+% Print the inputs
 fprintf("\tb = %.2f ft\n" + ...
         "\tS = %.2f ft^2\n" + ...
         "\tAR auto-calculated as %.2f\n" + ...
@@ -256,12 +171,11 @@ fprintf("\tb = %.2f ft\n" + ...
         "\tWAirframe = %.1f oz\n" + ...
         "\te = %.2f\n" + ...
         "\tCD0 = %.3f\n" + ...
-        "\teta_prop = %d %%\n" + ...
         "\tnumMotors = %d\n" + ...
         "\tinstalledThrustLosses = %d %%\n" + ...
         "\tflagApplyThrustLosses = %d\n" + ...
         "\tflagMakeExcessSurfPlots = %d\n" + ...
-        "\trho (of air) = %f slug/ft^3\n", b, S, AR, Wp, WAirframe, e, CD0, eta_prop * 100, numMotors, installedThrustLosses, flagApplyThrustLosses, flagMakeExcessSurfPlots, rho);
+        "\trho (of air) = %f slug/ft^3\n", b, S, AR, Wp, WAirframe, e, CD0, numMotors, installedThrustLosses, flagApplyThrustLosses, flagMakeExcessSurfPlots, rho);
 fprintf("\toperatingAltitude = %.1f ft\n" + ...
         "\tminCruiseToStallRatio = %.2f\n" + ...
         "\tdurationCruise = %.0f s\n" + ...
@@ -282,20 +196,19 @@ fprintf("\toperatingAltitude = %.1f ft\n" + ...
 
 %% 2) Read in data from configs
 fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
-% Change config names to read in different data. Check the respective
-% *_data.txt files to learn more
-airfoilConfigName = "e193r3";
-motorConfigName = "Cobra_C3510_16";
-% propellerConfigName = "APC_8x6E";
-propellerConfigName = "APC_10x5E";
-ESCConfigName = "Aerostar_RVS_G2_30A";
-wingBodySimConfigName = "VSPAERO_v6"; % only read if an aeroCases entry uses it
-receiverConfigName = "FrSky_Archer_R10Plus";
-batteryConfigName = "LiperiorEndurance_6000mAh_3S_80C";
-% Servo configs from servo.txt, same order as servoCounts and servoDutyCycles
-% in section 1. PLACEHOLDER names, replace them with real configs
-servoConfigNames = ["MG996R", "HS55", "HS55", "HS55", "HS55"];
-% Print statements
+% Components of this configuration (simSettings.m, settings.configs)
+airfoilConfigName = configs.airfoil;
+motorConfigName = configs.motor;
+propellerConfigName = configs.propeller;
+ESCConfigName = configs.ESC;
+wingBodyConfigName = configs.wingBody; % only read if an aeroCases entry uses it
+receiverConfigName = configs.receiver;
+batteryConfigName = configs.battery;
+% Servo configs, in the same order as servoCounts and servoDutyCycles
+servoConfigNames = configs.servos;
+servoCounts = configs.servoCounts;
+servoDutyCycles = configs.servoDutyCycles;
+% Print which configs are read
 fprintf("Read airfoil config data for:\n\t");
 disp(airfoilConfigName);
 fprintf("Read motor config data for:\n\t");
@@ -310,7 +223,7 @@ fprintf("Read battery config data for:\n\t");
 disp(batteryConfigName);
 fprintf("Read servo config data for:\n\t");
 disp(servoConfigNames);
-% Call class constructors with config names
+% Build each component from its config
 if numel(servoConfigNames) ~= numel(servoCounts) || numel(servoConfigNames) ~= numel(servoDutyCycles)
     error("servoConfigNames, servoCounts, and servoDutyCycles must all have the same number of entries");
 end
@@ -332,14 +245,14 @@ end
 receiver = Receiver(receiverConfigName);
 battery = Battery(batteryConfigName);
 servos = Servo(servoConfigNames, servoDutyCycles);
-% Only read the wing-body sim data if some aero case uses it
-usesWingBodySim = any([aeroCases.liftSource] == "wingBodySim") || any(startsWith([aeroCases.dragSource], "wingBodySim"));
-if usesWingBodySim
-    fprintf("Read wing-body sim config data for:\n\t");
-    disp(wingBodySimConfigName);
-    wingBodySim = WingBodySim(wingBodySimConfigName);
+% Only read the wing-body data if some aero case uses it
+usesWingBody = any([aeroCases.liftSource] == "wingBody") || any(startsWith([aeroCases.dragSource], "wingBody"));
+if usesWingBody
+    fprintf("Read wing-body config data for:\n\t");
+    disp(wingBodyConfigName);
+    wingBody = WingBody(wingBodyConfigName);
 else
-    wingBodySim = [];
+    wingBody = [];
 end
 
 % Takeoff weight: airframe plus every prop and power system component.
@@ -359,35 +272,11 @@ geom_SI.W0 = W0 * N_per_lbf;
 fprintf("Prop and power system weighs %.2f oz\n", WPowerPlant);
 fprintf("Takeoff weight is %.2f lbf with payload, %.2f lbf without\n", W, W0);
 
-% Section 3 is unchanged (a0, alpha_L0 and the cl/cd arrays are still used by cruise method 2).
-
 %% 3) Parse/clean data
 fprintf("\n<strong>Parsing Data...</strong>\n\n");
-% Airfoil data
-a0 = airfoil.a0;                       % 2D lift curve slope, 1/deg
-alpha_L0 = airfoil.alpha_L0;           % Zero-lift AoA, deg
-rawAlphaData = airfoil.c_d.alpha(:);   % AoA data, deg
-rawcdData = airfoil.c_d.c_d(:);        % 2D/profile drag coefficient
-rawclData = airfoil.c_l.c_l(:);        % 2D/profile lift coefficient
-% Convert 2D lift curve slope, a0 from 1/deg to 1/rad
-a0 = a0 .* 180 ./ pi;
-% Convert zero lift angle of attack and angle of attack datapoints from deg
-% to rad
-alpha_L0 = alpha_L0 ./ 180 .* pi;
-rawAlphaData = rawAlphaData ./ 180 .* pi;
-% Ignore angles of attack below which cl is negative (lower than alpha_L0)
-    % Make mask
-alphaDataPosclMask = rawAlphaData >= alpha_L0;
-    % Apply mask to arrays for angle of attack and 2D drag coefficient
-alphaDataPoscl = rawAlphaData(alphaDataPosclMask);
-cdDataPoscl = rawcdData(alphaDataPosclMask);
-clDataPoscl = rawclData(alphaDataPosclMask);
-
-% Motor data
-    % Convert from percent (%) to fraction/factor
+% Thrust losses, percent to fraction
 installedThrustLosses = installedThrustLosses / 100;
 fprintf("\n<strong>Checking whether to apply thrust losses...</strong>\n\n");
-% Apply thrust losses if flag is enabled
 if flagApplyThrustLosses
     disp("Thrust loss application flag enabled, applying thrust losses");
     totalThrustLosses = installedThrustLosses;
@@ -404,11 +293,11 @@ for ia = 1:numel(aeroCases)
         liftSource = aeroCases(ia).liftSource, ...
         dragSource = aeroCases(ia).dragSource, ...
         airfoil = airfoil, ...
-        wingBodySim = wingBodySim, ...
+        wingBody = wingBody, ...
         CLmaxKnockdown = CLmaxKnockdown);
 end
 
-% Printouts
+% Print each component and aero model
 fprintf("\n<strong>Data Parsed</strong>\n\n");
 disp(airfoil);
 disp(motorPropAssy);
@@ -416,8 +305,8 @@ disp(esc);
 disp(receiver);
 disp(battery);
 disp(servos);
-if usesWingBodySim
-    disp(wingBodySim);
+if usesWingBody
+    disp(wingBody);
 end
 for ia = 1:numel(aeroModels)
     disp(aeroModels{ia});
@@ -438,18 +327,18 @@ fprintf("\n<strong>---------- Excess Thrust and Power Envelope Analysis --------
 % conversion factors used elsewhere in this script
 S_SI = S / ft_per_m^2;                % ft^2 to m^2
 rho_SI = rho * N_per_lbf * ft_per_m^4;  % slug/ft^3 to kg/m^3
-bcs = string(fieldnames(motorPropAssy.perfData)); % bcs - batteryConfigs
+bcs = string(fieldnames(motorPropAssy.perfData)); % battery configs, e.g. Battery3S
 for bc = bcs
     fprintf("Max RPM of propeller %s with motor %s for battery config %s is %d RPM\n", motorPropAssy.propeller.name, motorPropAssy.motor.name, erase(bc, "Battery"), motorPropAssy.perfData.(bc).RPMmax);
 end
 vCount = 20; % number of speeds to sweep through
-flagJustCheckFirstBC = true; % True: just reads data for first battery config
+flagJustCheckFirstBC = true; % only the first battery config is analyzed so far
 if ~flagJustCheckFirstBC
     error("Analysis of motorPropAssy objects with multiple valid battery configurations (e.g 3S, 4S, etc.) not yet implemented\n");
 end
 bc = bcs(1);
 
-% Cases to run by weight, weights in lbf. Add more here to run more weightCases
+% Weight cases, in lbf. Add entries to run more
 weightCases = struct("name", {"Payload", "No payload"}, "W", {W, W0});
 % One flat list of results, one entry per aero model x weight case
 caseResults = struct("name", {}, "aero", {}, "W", {}, "vStall", {}, "available", {}, "req", {}, "excess", {});
@@ -458,15 +347,14 @@ for ia = 1:numel(aeroModels)
     aero = aeroModels{ia};
     for iw = 1:numel(weightCases)
         ir = ir + 1;
-        % Because each case's weight is input in lbf, must be converted to N
-        % when pulled out to be used with other SI quantities
+        % Weight cases are in lbf, PerformanceUtils works in N
         W_SI = weightCases(iw).W * N_per_lbf; % lbf to N
         caseResults(ir).name = aero.label + " | " + weightCases(iw).name;
         fprintf("\n========== %s ==========\n", caseResults(ir).name);
         fprintf("Max CL is %.4f\n", aero.CLmax);
         caseResults(ir).aero = aero;
         caseResults(ir).W = W_SI;
-        % Stall speed, speed at CLMax where L = W
+        % Stall speed: where lift at CLmax equals weight
         caseResults(ir).vStall = PerformanceUtils.stallSpeed(W_SI, rho_SI, S_SI, aero.CLmax); % m/s
         % Thrust available and power available, from vStall through vPropMax
         % for each RPM block. Each column is a different RPM, first column
@@ -493,7 +381,7 @@ for ia = 1:numel(aeroModels)
 end
 
 %% 5) Surfplots for T and P, available and required, vs v and RPM
-% Settable flag to plot next portion
+% Only with flagMakeExcessSurfPlots (section 1)
 fprintf("\n<strong>Checking whether to make excess T and P surfplots...</strong>\n\n");
 if flagMakeExcessSurfPlots
     PerformanceUtils.plotExcess(caseResults, speedUnit = "ft/s");
@@ -510,10 +398,9 @@ for ir = 1:numel(caseResults)
     W_lbf = W_SI / N_per_lbf; % lbf
     aero = caseResults(ir).aero;
     CLMax = aero.CLmax;
-    % The sections below for different modes still use the
-    % earlier variable names, for the payload case, in ft/s, N, and W. Unpack
-    % each case into those names, keeping only the RPM columns that were valid
-    % propResults will be different depending on the aero model and weight
+    % The mode analyses below work in ft, lbf and s (thrust arrays in N,
+    % power in W). Unpack this case's results into those units, keeping only
+    % the RPM blocks whose speed range reaches stall speed
     propResults = caseResults(ir);
     maskValidRPM = propResults.available.valid;
     vStall = propResults.vStall * ft_per_m; % ft/s
@@ -534,7 +421,7 @@ for ir = 1:numel(caseResults)
     PRArray = propResults.req.PR(:, maskValidRPM); % W
     TExcessArray = propResults.excess.T(:, maskValidRPM); % N
     PExcessArray = propResults.excess.P(:, maskValidRPM); % W
-    %% 6) Case header, printed once for all the mode analyses below
+    % Case header, printed once for all the mode analyses below
     fprintf("\n========== %s ==========\n", thisWeightCaseName);
     g0 = 32.174; % ft/s^2
     % Stand-in power state for modes that can't be analyzed (e.g. no climb possible)
@@ -554,11 +441,12 @@ for ir = 1:numel(caseResults)
 
     %% 6i) Takeoff Speed & Thrust Analysis
     fprintf("\n<strong>Takeoff Analysis</strong>\n");
-    % Assumption from Raymer [2]
+    % Liftoff at 1.1 Vstall (source [2])
     vTakeoff = vStall * 1.1; % ft/s
-    % fric. coeff. during ground roll (firm dirt, Raymer [2])
+    % Rolling friction on firm dirt (source [2])
     muGroundroll = 0.04; % ground-roll friction coefficient
-    % SR is 3*vTakeoff (rotation distance for ~1 s rotation, Raymer [2])
+    % Rotation distance SR = 3 vTakeoff (source [2]). That's the ground
+    % covered in 3 s at takeoff speed, but tRotation below is 1 s
     SR = 3 * abs(vTakeoff); % ft  (rotation-segment distance)
     tRotation = 1; % s
 
@@ -576,6 +464,8 @@ for ir = 1:numel(caseResults)
     TGroundroll = PStateTakeoff.TUsed ./ N_per_lbf; % lbf (total, both motors)
 
     TW = TGroundroll ./ W_lbf; % T/W in consistent force units (lbf)
+    % Ground roll acceleration over g, with thrust and friction constant and
+    % the aero forces at the average q (source [2])
     KA = TW - muGroundroll - (CDTakeoff - muGroundroll .* CLTakeoff) .* (qAvgGroundroll .* S ./ W_lbf);
     accelGroundroll = KA .* g0; % ft/s^2
     if accelGroundroll > 0
@@ -588,7 +478,7 @@ for ir = 1:numel(caseResults)
     end
 
     % Transition: pull-up from liftoff into the climb flight path angle
-    % (6ii), no obstacle clearance segment. Raymer [2]: Vtransition =
+    % (6ii), no obstacle clearance segment. Source [2]: Vtransition =
     % 1.15 Vstall, load factor 1.2
     vTransition = 1.15 .* vStall; % ft/s
     if flagCanClimb
@@ -650,8 +540,8 @@ for ir = 1:numel(caseResults)
 
     %% 6iii) Cruise Speed & Thrust Analysis
     fprintf("\n<strong>Cruise Analysis</strong>\n");
-    % Cruise is level, zero acceleration flight, so thrust must equal drag
-    % Find alpha for max L/D from the aero model - maximizes range, min thrust required
+    % Cruise is level, unaccelerated flight, so thrust equals drag. Max L/D
+    % needs the least thrust
     bestLD = aero.bestLD();
     if bestLD.atStallLimit
         warning("Max L/D for aero model (%s) is at CLmax, so unclamped cruise is at stall speed (%s)", aero.label, thisWeightCaseName);
@@ -671,8 +561,7 @@ for ir = 1:numel(caseResults)
         CDCruise = aero.CDofCL(CLCruise);
         qCruise = 0.5 .* rho .* vTry.^2;
         TCruise = CDCruise .* qCruise .* S; % lbf
-        % Invoking assumption that there is only one motorPropAssy object and
-        % only one bc
+        % One motorPropAssy and battery config (assumption 3)
         PStateCruise = PerformanceUtils.powerState(motorPropAssy, bc, vTry / ft_per_m, TCruise * N_per_lbf, esc, numMotors = numMotors, thrustLossFraction = totalThrustLosses);
         if PStateCruise.feasible
             break;
@@ -701,7 +590,7 @@ for ir = 1:numel(caseResults)
             "  durationCruise    = %.0f s\n", alphaCruise * 180 / pi, CLCruise, LDCruise, bestLD.LD, vCruise, cruiseToStallRatio, TCruise, durationCruise);
     PerformanceUtils.printPowerState(PStateCruise, motorPropAssy.motor, esc, battery);
 
-    %% 6iv) Max Speed Speed & Thrust Analysis
+    %% 6iv) Max Speed & Thrust Analysis
     fprintf("\n<strong>Max Speed Analysis</strong>\n");
     % Max speed is at the highest RPM, where thrust available falls to
     % thrust required. Net thrust (not clipped at 0) at each speed, then
@@ -735,7 +624,7 @@ for ir = 1:numel(caseResults)
 
     %% 6v) Level Turn Analysis
     fprintf("\n<strong>Level Turn Analysis</strong>\n");
-    % Level turn at constant speed and altitude, Raymer [2]: load factor
+    % Level turn at constant speed and altitude, source [2]: load factor
     % n = 1 / cos(bank angle), turn rate = g sqrt(n^2 - 1) / V, radius =
     % V^2 / (g sqrt(n^2 - 1)). The load factor available at each speed from
     % stall to max speed has two limits:
@@ -798,7 +687,7 @@ for ir = 1:numel(caseResults)
 
     %% Turning mode power, for section 7
     % Level turn at turnBankAngleDeg, flown at cruise speed, or faster if
-    % needed to stay 1.2x above the stall speed in the turn. Thrust equals
+    % needed to stay at 1.2x the stall speed in the turn. Thrust equals
     % the drag at the turn's higher CL
     if turnBankAngleDeg <= 0 || turnBankAngleDeg >= 90
         error("turnBankAngleDeg must be between 0 and 90 deg");
@@ -880,7 +769,7 @@ for ir = 1:numel(caseResults)
 
     %% 6vii) Landing Speed & Thrust Analysis
     fprintf("\n<strong>Landing Analysis</strong>\n");
-    % Raymer [2] sec. 17.9: approach from the obstacle at angle gammaA,
+    % Source [2] sec. 17.9: approach from the obstacle at angle gammaA,
     % flare (circular arc, R = Vf^2 / (0.2 g)), free roll, then braking
     vApproach = approachSpeedRatio * vStall; % ft/s
     vFlare = flareSpeedRatio * vStall; % ft/s
@@ -1092,7 +981,7 @@ for ir = 1:numel(caseResults)
 
     %% 8i) Straight Gliding
     fprintf("\n<strong>Glide Analysis</strong>\n");
-    % Power off, steady straight glide (Raymer [2]): tan(gamma) = D / L,
+    % Power off, steady straight glide (source [2]): tan(gamma) = D / L,
     % glide ratio = L/D, sink rate = V sin(gamma)
     CLGlide = linspace(AeroModel.bestLDCLMin, aero.CLmax, 4001)';
     CDGlide = aero.CDofCL(CLGlide);
@@ -1155,4 +1044,17 @@ for ir = 1:numel(caseResults)
 end
 if flagCalcTrace
     tracer.close();
+end
+
+%% Results returned to EnduranceSim
+results.caseResults = caseResults; % one entry per aero model x weight case, with modes and power
+results.EUsable = EUsable; % Wh
+results.W = W; % lbf, takeoff weight with payload
+results.W0 = W0; % lbf, without payload
+results.WPowerPlant = WPowerPlant; % oz, prop and power system components
+results.PControls = PControls; % W from the battery, receiver and servos
+results.components = struct("airfoil", airfoil, "motorPropAssy", motorPropAssy, "esc", esc, ...
+    "receiver", receiver, "battery", battery, "servos", {servos}, "wingBody", {wingBody}, ...
+    "aeroModels", {aeroModels});
+
 end

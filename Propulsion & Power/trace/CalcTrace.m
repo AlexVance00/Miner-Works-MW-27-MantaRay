@@ -1,16 +1,37 @@
-% Writes a calculation trace to a text file: known values, then each
-% calculation as equation, the values subbed into it, and the result
+% Writes a calculation trace to a text file, for checking the sizing math
+% by hand. Each calculation is written as the equation, then the equation
+% with its values subbed in, then the result.
+%
+% Usage (see traceInputs.m)
+%   tracer = CalcTrace(fileName);
+%   tracer.known('S', S, 'ft^2', 'planform area');
+%   tracer.equation('AR', 'b^2 / S', AR, '', 'b', b, 'S', S);
+%   tracer.close();
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) AeroModel.m Version 1.0 (cd and alpha)
-%   2) MotorPropAssy.m and ESC.m Version 1.0 (power)
+%   1) AeroModel.m (drag() and angle() lookups)
+%   2) MotorPropAssy.m and ESC.m (propPower())
+% -------------------------------------------------------------------------
+% Assumptions
+%   1) Equations passed to equation() are valid MATLAB expressions in the
+%       variable names passed with them
 % -------------------------------------------------------------------------
 % Comments
-%   1) eq() also evaluates the printed equation with the printed variables
-%       and compares it with the value the sizing code actually used. A
-%       difference is marked "CHECK" in the file and counted
+%   1) equation() also evaluates the printed equation with the printed
+%       variables and compares it with the value the sizing code actually
+%       used. A difference is marked 'CHECK' in the file and counted
 %   2) Values are printed to 6 significant figures, so redoing a line by
 %       hand can differ in the last digit
+%   3) Handle class, so every trace script writes to the same file
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% MATLAB Version R2025a, also compatible with:
+%   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
 % -------------------------------------------------------------------------
 classdef CalcTrace < handle
 
@@ -23,6 +44,10 @@ classdef CalcTrace < handle
     methods
 
         function obj = CalcTrace(fileName)
+            % Full path, so close() prints where the file really is
+            if isempty(regexp(fileName, "^([A-Za-z]:|[\\/])", "once"))
+                fileName = fullfile(pwd, fileName);
+            end
             obj.fileName = fileName;
             obj.fid = fopen(fileName, "w", "n", "UTF-8");
             if obj.fid < 0
@@ -101,7 +126,7 @@ classdef CalcTrace < handle
                 return;
             end
             CDi = CL^2 / (pi * aero.e * aero.AR);
-            if aero.dragSource == "wingBodySim"
+            if aero.dragSource == "wingBody"
                 table = aero.simCD;
                 low = aero.simCDLow;
                 tableName = name;
@@ -118,9 +143,9 @@ classdef CalcTrace < handle
                 obj.equation(tableName, "p1 * CL^2 + p2 * CL + p3", tableResult, "", ...
                     "p1", low(1), "p2", low(2), "p3", low(3), "CL", CLClamped);
             else
-                obj.lookup(tableName, CLClamped, aero.simCL, table, tableResult, "", "wing-body sim (CL, CD)");
+                obj.lookup(tableName, CLClamped, aero.simCL, table, tableResult, "", "wing-body (CL, CD)");
             end
-            if aero.dragSource == "wingBodySimCD0"
+            if aero.dragSource == "wingBodyCD0"
                 obj.equation(name, "CD_0 + CL^2 / (pi * e * AR)", result, "", ...
                     "CD_0", tableResult, "CL", CL, "e", aero.e, "AR", aero.AR);
             end
@@ -134,7 +159,7 @@ classdef CalcTrace < handle
                     "CL", CL, "a", aero.a, "alphaL0", aero.alphaL0);
             else
                 obj.lookup(name, min(CL, aero.simCL(end)), aero.simCL, aero.simAlpha * 180 / pi, ...
-                    result * 180 / pi, "deg", "wing-body sim (CL, alpha)");
+                    result * 180 / pi, "deg", "wing-body (CL, alpha)");
             end
         end
 
@@ -214,7 +239,7 @@ classdef CalcTrace < handle
             fprintf(obj.fid, "\n%d line(s) marked CHECK\n", obj.mismatches);
             fclose(obj.fid);
             obj.fid = -1;
-            fprintf("\nCalculation trace written to %s (%d line(s) marked CHECK)\n", fullfile(pwd, obj.fileName), obj.mismatches);
+            fprintf("\nCalculation trace written to %s (%d line(s) marked CHECK)\n", obj.fileName, obj.mismatches);
         end
     end
 

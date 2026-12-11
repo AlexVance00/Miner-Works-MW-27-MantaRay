@@ -23,6 +23,7 @@ BEGIN INSTRUCTIONS
     correlation, perhaps from some research paper, choose "correlation", and that will indicate the
     correlation is stored in that specific configs. subclass in MATLAB. If a variable value is
     unknown or unavailable, set its value to NaN.
+    Anything after a value on its line is ignored, so each spec's source link is kept there.
 
 \EXAMPLE\
 exampleVariableName1 = exampleValue
@@ -42,20 +43,20 @@ exampleVariableName2 = exampleValue
 END INSTRUCTIONS
 %
 \HS55\
-W = 0.008
+W = 0.008   (https://hitecrcd.com/hs-55-economy-feather-servo/)
 I_Stall_6V = NaN
 I_Stall_7_4V = NaN
 I_NoLoad_6V = NaN
 I_NoLoad_7_4V = NaN
 V_min = 4.8
 V_max = 6
-I_Stall_Est = 0.45
-I_NoLoad_Est = 0.15
+I_Stall_Est = 0.45   (Hitec lists one stall current, no voltage given)
+I_NoLoad_Est = 0.15   (Hitec's no-load operating current. Idle is 0.0055)
 \END\
 
 \HXT500\
-W = 0.0062
-I_Stall_6V = NaN
+W = 0.0062   (https://hobbyking.com/en_us/hxt500-micro-servo-0-6kg-0-08sec-6-2g.html)
+I_Stall_6V = NaN   (no current draw published anywhere found)
 I_Stall_7_4V = NaN
 I_NoLoad_6V = NaN
 I_NoLoad_7_4V = NaN
@@ -66,25 +67,37 @@ I_NoLoad_Est = NaN
 \END\
 
 \MG996R\
-W = 0.055
-I_Stall_6V = 1.4
+W = 0.055   (TowerPro datasheet: https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/MG996RTowerPro.pdf)
+I_Stall_6V = 2.5   (TowerPro datasheet)
 I_Stall_7_4V = NaN
-I_NoLoad_6V = 0.17
+I_NoLoad_6V = 0.17   (TowerPro doesn't list it. From https://coolcomponents.co.uk/collections/all/products/mg996r-digital-metal-sear-servo)
 I_NoLoad_7_4V = NaN
 V_min = 4.8
-V_max = 6.6
+V_max = 7.2   (TowerPro datasheet)
+I_Stall_Est = NaN
+I_NoLoad_Est = NaN
+\END\
+
+\MG90S\
+W = 0.0134   (datasheet: https://www.tinytronics.nl/product_files/000263_Data_Sheet_of_MG90S_Analog_Servo_Motor.pdf)
+I_Stall_6V = 0.86   (0.75 at 4.8 V)
+I_Stall_7_4V = NaN
+I_NoLoad_6V = 0.09   (running current, same at 4.8 V)
+I_NoLoad_7_4V = NaN
+V_min = 4.8
+V_max = 6
 I_Stall_Est = NaN
 I_NoLoad_Est = NaN
 \END\
 
 \EFlite_15_25_Retract\
-W = 0.055
-I_Stall_6V = 1.4
+W = 0.0423   (per unit, average of 2 mains at 39.5 g and a nose at 48 g: https://www.modelflight.com.au/e-flite-15-25-tricycle-electric-retracts.html)
+I_Stall_6V = NaN
 I_Stall_7_4V = NaN
-I_NoLoad_6V = 0.17
+I_NoLoad_6V = NaN
 I_NoLoad_7_4V = NaN
-V_min = 4.8
-V_max = 6.6
-I_Stall_Est = NaN
-I_NoLoad_Est = NaN
+V_min = 4.8   (https://www.horizonhobby.com/product/airplanes/retracts/airplane-accessories/15---25-tricycle-electric-retracts-eflg230)
+V_max = 7.4
+I_Stall_Est = 0.2   (E-flite lists one stall current, no voltage given)
+I_NoLoad_Est = 0.005   (idle current)
 \END\

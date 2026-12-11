@@ -1,26 +1,34 @@
-% Stores receiver data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores receiver data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/receiverConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) receiver_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/receiverConfigs.txt
+%   2) GetConfigData.m
 % -------------------------------------------------------------------------
 % Assumptions
 %   1) I_operating is the nominal current the receiver draws from the
-%       aircraft's BEC while powered, treated as constant in flight
+%       BEC while powered, constant in flight
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Receiver objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
 % -------------------------------------------------------------------------
 % Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef Receiver
 
     properties (Constant)
-        configFile = "receiver_data.txt";
+        configFile = "receiverConfigs.txt";
     end
 
     properties (SetAccess = private)

@@ -5,8 +5,8 @@ BEGIN INSTRUCTIONS
 1) Read the variable descriptions below:
 	a0:			2D lift curve slope,					(1/Degrees)
 	alpha_L0:		airfoil zero lift angle of attack,			(Degrees)
-	c_d:			2D drag coefficients for various angles of attack	(~)
-	c_l:			2D lift coefficients for various angles of attack	(~)
+	polar:			.xlsx file in data/airfoil with columns alpha (Degrees), c_d, and c_l.
+					Leave out the c_l column to compute c_l from a0 and alpha_L0
 	
 2) To add a new config., copy the format below. If the variable value isn't a constant, set the value
 	to "<filename>" or "correlation". If they are tabulated values dependent on some other independent
@@ -36,20 +36,17 @@ END INSTRUCTIONS
 \NACA2412\
 a0 = 0.1009
 alpha_L0 = -2.320
-c_d = "NACA2412_c_d.xlsx"
-c_l = "NACA2412_c_l.xlsx"
+polar = "NACA2412.xlsx"
 \END\
 
 \E210\
 a0 = 0.1095
 alpha_L0 = -5
-c_d = "E210_c_d.xlsx"
-c_l = "E210_c_l.xlsx"
+polar = "E210.xlsx"
 \END\
 
 \e193r3\
 a0 = 0.0939
 alpha_L0 = -3.25
-c_d = "e193r3_c_d.xlsx"
-c_l = "e193r3_c_l.xlsx"
+polar = "e193r3.xlsx"
 \END\

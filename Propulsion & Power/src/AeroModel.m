@@ -1,28 +1,27 @@
-% Aerodynamic model of the aircraft for performance analysis. For a given
-% lift coefficient it returns the angle of attack and the drag coefficient,
-% and it knows the maximum lift coefficient, each from a selectable source.
+% Aerodynamic model of the whole aircraft. For a lift coefficient CL it
+% gives the angle of attack (alphaOfCL) and drag coefficient (CDofCL), and
+% it knows CLmax and the best L/D point (bestLD). Lift and drag each come
+% from a source chosen when the object is made:
+%   liftSource
+%     'airfoil'      finite-wing lift curve from the airfoil's 2D slope,
+%                    alpha = CL / a + alpha_L0. CLmax = CLmaxKnockdown *
+%                    the airfoil's highest 2D c_l
+%     'wingBody'     the wing-body sim table, pre-stall branch only (up to
+%                    the point of max CL). CLmax = max CL in the table
+%   dragSource
+%     'estimate'     CD = CD0 + CL^2 / (pi e AR), CD0 and e from geom
+%     'wingBodyCD0'  CD = sim CD0(CL) + CL^2 / (pi e AR), e from geom
+%     'wingBody'     CD = sim total CD(CL) (CD0 + CDiSurface)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) Airfoil.m Version 2.0 (only when liftSource is "airfoil")
-%   2) WingBodySim.m Version 1.0 (only when any source uses the sim)
-% -------------------------------------------------------------------------
-% Sources
-%   liftSource
-%       "airfoil"     finite-wing lift curve from the airfoil's 2D slope,
-%                     alpha = CL / a + alpha_L0. CLmax = CLmaxKnockdown *
-%                     max(airfoil.c_l.c_l), the true max of the 2D data
-%       "wingBodySim" sim table, pre-stall branch only (alpha up to the
-%                     point of max CL). CLmax = max CL in the table
-%   dragSource
-%       "estimate"       CD = CD0 + CL^2 / (pi e AR), CD0 and e from geom
-%       "wingBodySimCD0" CD = sim CD0(CL) + CL^2 / (pi e AR), e from geom
-%       "wingBodySim"    CD = sim total CD(CL) (CD0 + CDiSurface)
+%   1) Airfoil.m (only when liftSource is 'airfoil')
+%   2) WingBody.m (only when either source uses the wing-body sim)
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) Sim table is sorted by ascending alpha, and CL rises monotonically
-%       from the first row up to its max (the pre-stall branch)
+%   1) The sim table is sorted by ascending alpha, and CL rises
+%       monotonically from the first row up to its max (pre-stall branch)
 %   2) Angles are in rad at this class's interface, even though the
-%       Airfoil and WingBodySim objects store degrees
+%       Airfoil and WingBody objects store degrees
 %   3) CLmaxKnockdown only applies to the airfoil's CLmax
 % -------------------------------------------------------------------------
 % Comments
@@ -30,16 +29,23 @@
 %   2) CL above CLmax returns NaN from alphaOfCL() and CDofCL(), with a
 %       small relative tolerance so a CL computed at exactly stall speed
 %       isn't rejected by rounding
-%   3) If a sim drag source is used, the sim table has no drag above its max
-%       CL, so CLmax is limited to the table max (a warning is issued if
+%   3) If a sim drag source is used, the sim table has no drag above its
+%       max CL, so CLmax is limited to the table max (with a warning if
 %       that lowers the lift source's CLmax)
-%   4) Control surface effects are a placeholder, all coefficients default
-%       to 0 so they currently have no effect
+%   4) Control surface effects are a placeholder. All coefficients default
+%       to 0, so they currently have no effect
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
 % -------------------------------------------------------------------------
 % Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef AeroModel
 
     properties (Constant)
@@ -56,7 +62,7 @@ classdef AeroModel
         CD0 % parasite drag coefficient for the "estimate" drag source
         CLmaxKnockdown % factor applied to the airfoil CLmax
         airfoil % Airfoil object, [] if not used
-        wingBodySim % WingBodySim object, [] if not used
+        wingBody % WingBody object, [] if not used
         controlSurface struct % placeholder, see defaultControlSurface()
         a % finite-wing lift curve slope, 1/rad (airfoil lift only)
         alphaL0 % zero-lift angle of attack, rad (airfoil lift only)
@@ -82,7 +88,7 @@ classdef AeroModel
             else
                 CLmax = obj.simCL(end);
             end
-            if startsWith(obj.dragSource, "wingBodySim")
+            if startsWith(obj.dragSource, "wingBody")
                 CLmax = min(CLmax, obj.simCL(end));
             end
             CLmax = CLmax + obj.controlSurface.dCLmaxPerDeg * obj.controlSurface.deflection;
@@ -99,10 +105,10 @@ classdef AeroModel
         function obj = AeroModel(geom, args)
             arguments
                 geom (1,1) struct
-                args.liftSource (1,1) string {mustBeMember(args.liftSource, ["airfoil", "wingBodySim"])} = "airfoil"
-                args.dragSource (1,1) string {mustBeMember(args.dragSource, ["estimate", "wingBodySimCD0", "wingBodySim"])} = "estimate"
+                args.liftSource (1,1) string {mustBeMember(args.liftSource, ["airfoil", "wingBody"])} = "airfoil"
+                args.dragSource (1,1) string {mustBeMember(args.dragSource, ["estimate", "wingBodyCD0", "wingBody"])} = "estimate"
                 args.airfoil = []
-                args.wingBodySim = []
+                args.wingBody = []
                 args.CLmaxKnockdown (1,1) double {mustBePositive} = 1
                 args.controlSurface (1,1) struct = struct()
             end
@@ -131,7 +137,7 @@ classdef AeroModel
             end
             obj.controlSurface = cs;
 
-            usesSim = obj.liftSource == "wingBodySim" || startsWith(obj.dragSource, "wingBodySim");
+            usesSim = obj.liftSource == "wingBody" || startsWith(obj.dragSource, "wingBody");
 
             % Lift source: airfoil, finite-wing correction of the 2D slope
             if obj.liftSource == "airfoil"
@@ -147,14 +153,14 @@ classdef AeroModel
 
             % Sim table, keep only the pre-stall branch (up to max CL)
             if usesSim
-                if ~(isa(args.wingBodySim, "WingBodySim") && isscalar(args.wingBodySim))
-                    error("AeroModel:missingWingBodySim", "A source using the sim requires a scalar WingBodySim object passed as wingBodySim");
+                if ~(isa(args.wingBody, "WingBody") && isscalar(args.wingBody))
+                    error("AeroModel:missingWingBody", "A source using the sim requires a scalar WingBody object passed as wingBody");
                 end
-                obj.wingBodySim = args.wingBodySim;
-                if ~strcmpi(obj.wingBodySim.elevonState, "trimmed")
-                    warning("AeroModel:simNotTrimmed", "Sim ""%s"" elevon state is ""%s"", not ""trimmed"". Sim coefficients may not represent a trimmed aircraft", obj.wingBodySim.name, obj.wingBodySim.elevonState);
+                obj.wingBody = args.wingBody;
+                if ~strcmpi(obj.wingBody.elevonState, "trimmed")
+                    warning("AeroModel:simNotTrimmed", "Sim ""%s"" elevon state is ""%s"", not ""trimmed"". Sim coefficients may not represent a trimmed aircraft", obj.wingBody.name, obj.wingBody.elevonState);
                 end
-                c = obj.wingBodySim.coeffs;
+                c = obj.wingBody.coeffs;
                 CLAll = c.CL(:);
                 alphaAll = c.alpha(:);
                 CD0All = c.CD0(:);
@@ -169,14 +175,14 @@ classdef AeroModel
                 obj.simCD0 = CD0All(keep);
                 obj.simCD = CDAll(keep);
                 if any(diff(obj.simCL) <= 0)
-                    error("AeroModel:nonMonotonicSim", "Sim CL must rise strictly with alpha up to its max CL for ""%s""", obj.wingBodySim.name);
+                    error("AeroModel:nonMonotonicSim", "Sim CL must rise strictly with alpha up to its max CL for ""%s""", obj.wingBody.name);
                 end
                 % Parabolas through the 3 lowest table points, for CL below the table
                 obj.simCDLow = polyfit(obj.simCL(1:3), obj.simCD(1:3), 2);
                 obj.simCD0Low = polyfit(obj.simCL(1:3), obj.simCD0(1:3), 2);
 
                 % Drag from the table doesn't exist above its max CL
-                if startsWith(obj.dragSource, "wingBodySim") && obj.liftSource == "airfoil" && obj.CLmaxAirfoil > obj.simCL(end)
+                if startsWith(obj.dragSource, "wingBody") && obj.liftSource == "airfoil" && obj.CLmaxAirfoil > obj.simCL(end)
                     warning("AeroModel:CLmaxLimitedBySim", "Airfoil CLmax %.4f is above the sim table's max CL %.4f, so CLmax is limited to the table's", obj.CLmaxAirfoil, obj.simCL(end));
                 end
             end
@@ -204,9 +210,9 @@ classdef AeroModel
             switch obj.dragSource
                 case "estimate"
                     CD = obj.CD0 + CDInduced;
-                case "wingBodySimCD0"
+                case "wingBodyCD0"
                     CD = obj.simLookup(CL, obj.simCD0, obj.simCD0Low) + CDInduced;
-                case "wingBodySim"
+                case "wingBody"
                     CD = obj.simLookup(CL, obj.simCD, obj.simCDLow);
             end
             CD = CD + obj.controlSurface.dCD0PerDeg * obj.controlSurface.deflection;
@@ -249,8 +255,8 @@ classdef AeroModel
             if obj.liftSource == "airfoil"
                 fprintf("\tCLmaxKnockdown = %.3f\n\tfinite-wing lift curve slope a = %.4f 1/rad\n", obj.CLmaxKnockdown, obj.a);
             end
-            if ~isempty(obj.wingBodySim)
-                fprintf("\tsim = %s (elevonState %s)\n", obj.wingBodySim.name, obj.wingBodySim.elevonState);
+            if ~isempty(obj.wingBody)
+                fprintf("\tsim = %s (elevonState %s)\n", obj.wingBody.name, obj.wingBody.elevonState);
             end
         end
     end

@@ -1,5 +1,30 @@
-% Calculation trace: the mode analyses (section 6) of one case. Run at the
-% end of each pass of the section 6 loop in flightEnvelopeSizer.m
+% Calculation trace, part 2: every flight mode of one aero model and
+% weight case (takeoff, climb, cruise, max speed, turning, descent,
+% landing)
+% -------------------------------------------------------------------------
+% Dependencies
+%   1) CalcTrace.m, through the tracer object made in traceInputs.m
+%   2) The variables of simulateConfiguration.m. This is a script, not a
+%       function, so it runs in that function's workspace and sees them
+% -------------------------------------------------------------------------
+% Assumptions
+%   1) Only run from simulateConfiguration.m with flagCalcTrace on
+% -------------------------------------------------------------------------
+% Comments
+%   1) Run at the end of each pass of the section 6 loop
+%   2) Variables made here start with tr_ so they don't overwrite the
+%       sizing script's own
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% MATLAB Version R2025a, also compatible with:
+%   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
+
 tracer.section("MODE ANALYSES: " + thisWeightCaseName);
 tr_N = numMotors;
 tr_L = totalThrustLosses;

@@ -1,28 +1,37 @@
-% Stores ESC data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores ESC (electronic speed controller) data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/ESCConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) ESC_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/ESCConfigs.txt
+%   2) GetConfigData.m
 % -------------------------------------------------------------------------
 % Assumptions
-%   #) <Assumption>
+%   1) eta (ESC efficiency) is an estimate. It's only used when the
+%       powertrain isn't calibrated to a bench test
+%   2) VBEC is the voltage the ESC's BEC supplies to the receiver and servos
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       ESC objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+%   2) Icont is the continuous current rating, used to warn when a
+%       power state needs more
 % -------------------------------------------------------------------------
-% Document Version 1.0, earlier versions:
-%   - <Version>
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef ESC
 
     properties (Constant)
-        configFile = "ESC_data.txt";
+        configFile = "ESCConfigs.txt";
         % Estimation of efficiency, based on this paper. Rough,
         % conservative estimate. ~18A 920KV 3S battery/motor config,
         % ~10kRPM at no load, across various throttles, 82-94% ESC

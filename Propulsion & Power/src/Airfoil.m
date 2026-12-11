@@ -1,29 +1,41 @@
-% Stores airfoil data. Initialized with a configName input, which it uses
-% to search the configFile for what data to pull.
+% Stores 2D airfoil data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/airfoilConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) airfoil_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/airfoilConfigs.txt
+%   2) GetConfigData.m
+%   3) data/simulated/airfoil/: one spreadsheet per airfoil, named in
+%       the config's polar line
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) c_l array in c_l spreadsheet will be same size as c_d array in c_d
-%       spreadsheet for given airfoil
+%   1) Each airfoil's c_d and c_l are given at the same angles of attack,
+%       in one spreadsheet with columns alpha (deg), c_d and c_l
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Airfoil objects will be returned
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+%   2) If the spreadsheet has no c_l column, c_l is computed from the
+%       thin-airfoil line c_l = a0 * (alpha - alpha_L0)
+%   3) Angles are stored in degrees
 % -------------------------------------------------------------------------
-% Document Version 2.0, earlier versions:
+% Sources
+%   None listed yet
+% -------------------------------------------------------------------------
+% Document Version 3.0, earlier versions:
+%   - 2.0
 %   - 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
 % -------------------------------------------------------------------------
-% Developed by Alex Vance (AlexVance00 on Github)
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef Airfoil
 
     properties (Constant)
-        configFile = "airfoil_data.txt";
+        configFile = "airfoilConfigs.txt";
     end
 
     properties (SetAccess = private)
@@ -84,43 +96,17 @@ classdef Airfoil
                 obj(i).a0 = data(i).a0;
                 obj(i).alpha_L0 = data(i).alpha_L0;
 
-                % c_d needs to be either a set value or come from tabulated
-                % values, so it's safe to assume this is already
-                % calculated. Really it should always be from tabulated
-                % values, so it should be a struct of its own, with a field
-                % for alpha values and a field for c_d values
-                obj(i).c_d = data(i).c_d;
-
-                % Like with c_d, c_l can be a struct with appropriate
-                % fields and arrays, but unlike c_d, the config could also
-                % be set to "correlation" for c_l, which needs to be
-                % checked for. Then it would need to be calculated upon
-                % initialization of this Airfoil object
-                % Check if data(i).c_l is a struct
-                if isstruct(data(i).c_l)
-                    % If so, pull it from data, which
-                    % GetConfigData() returned. It's either a value or a
-                    % filled-out struct already, which is what we want
-                    obj(i).c_l = data(i).c_l;
-
-                % If not, check if it was a string
-                elseif isstring(data(i).c_l)
-                    % If it was, check if GetConfigData returned
-                    % "flagCorrelation", which signals to call c_l's
-                    % correlation method
-                    if data(i).c_l == "flagCorrelation"
-                        % If so, call the Getc_l() method
-                        alpha = obj(i).c_d.alpha;
-                        obj(i).c_l = struct("alpha", alpha, "c_l", obj(i).Getc_l(alpha));
-                    else
-                        % If not, its value was set to some string which is
-                        % wrong
-                        error("Invalid string type value ""%s"" set to c_l variable for ""%s"" config in ""%s""", data(i).c_l, thisConfigName, configFile);
-                    end
-                % If data.c_l was not a struct or a string, it's most
-                % likely just a constant value, which is not correct
+                % One spreadsheet per airfoil, with columns alpha (deg), c_d,
+                % and c_l. If it has no c_l column, c_l comes from Getc_l()
+                polar = data(i).polar;
+                if ~isstruct(polar) || ~all(isfield(polar, ["alpha", "c_d"]))
+                    error("polar for ""%s"" config in ""%s"" must be a .xlsx file with alpha and c_d columns", thisConfigName, configFile);
+                end
+                obj(i).c_d = struct("alpha", polar.alpha, "c_d", polar.c_d);
+                if isfield(polar, "c_l")
+                    obj(i).c_l = struct("alpha", polar.alpha, "c_l", polar.c_l);
                 else
-                    error("Invalid value ""%s"" set to c_l variable for ""%s"" config in ""%s""", data(i).c_l, thisConfigName, configFile);
+                    obj(i).c_l = struct("alpha", polar.alpha, "c_l", obj(i).Getc_l(polar.alpha));
                 end
 
             end

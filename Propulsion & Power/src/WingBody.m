@@ -1,28 +1,36 @@
-% Stores simulated full wing-body aerodynamic data (e.g. from VSPAERO).
-% Initialized with a configName input, which it uses to search the
-% configFile for what data to pull.
+% Stores simulated full wing-body aerodynamic data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/wingBodyConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) wingBodySim_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/wingBodyConfigs.txt
+%   2) GetConfigData.m
+%   3) data/simulated/wingBody/: the sim's coefficient spreadsheet
 % -------------------------------------------------------------------------
 % Assumptions
-%   1) The coeffs spreadsheet has, at minimum, columns named alpha (deg),
-%       CL, CD0, and CD, all the same length. alpha is body-referenced
+%   1) The coeffs spreadsheet has at least the columns alpha (deg), CL,
+%       CD0 and CD, all the same length. alpha is body-referenced
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       WingBodySim objects will be returned
-%   2) CD in the table is CD0 + CDiSurface, it does not include CDiWake
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+%   2) CD in the table is CD0 + CDiSurface. It doesn't include CDiWake
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
 % -------------------------------------------------------------------------
 % Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
-classdef WingBodySim
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
+classdef WingBody
 
     properties (Constant)
-        configFile = "wingBodySim_data.txt";
+        configFile = "wingBodyConfigs.txt";
         requiredCoeffFields = ["alpha", "CL", "CD0", "CD"];
     end
 
@@ -40,8 +48,8 @@ classdef WingBodySim
     methods (Access = public)
 
         % Constructor
-        function obj = WingBodySim(configName)
-            % If no arguments were passed, just return empty WingBodySim object
+        function obj = WingBody(configName)
+            % If no arguments were passed, just return empty WingBody object
             if nargin == 0
                 return;
             end
@@ -56,7 +64,7 @@ classdef WingBodySim
                 end
             end
 
-            configFile = WingBodySim.configFile;
+            configFile = WingBody.configFile;
 
             data = GetConfigData(configFile = configFile, configName = configName);
 
@@ -66,7 +74,7 @@ classdef WingBodySim
             flagMultipleConfigNames = false;
             if numConfigNames ~= 1
                 flagMultipleConfigNames = true;
-                obj(numConfigNames) = WingBodySim();
+                obj(numConfigNames) = WingBody();
             end
 
             for i = 1:numConfigNames
@@ -85,7 +93,7 @@ classdef WingBodySim
                 if ~isstruct(data(i).coeffs)
                     error("Invalid value ""%s"" set to coeffs variable for ""%s"" config in ""%s"", it must be the name of a .xlsx file", string(data(i).coeffs), thisConfigName, configFile);
                 end
-                missingFields = setdiff(WingBodySim.requiredCoeffFields, string(fieldnames(data(i).coeffs)));
+                missingFields = setdiff(WingBody.requiredCoeffFields, string(fieldnames(data(i).coeffs)));
                 if ~isempty(missingFields)
                     error("coeffs table for ""%s"" config in ""%s"" is missing column(s): %s", thisConfigName, configFile, strjoin(missingFields, ", "));
                 end
@@ -102,7 +110,7 @@ classdef WingBodySim
         end
 
         function disp(obj)
-            fprintf("Wing-body sim ""%s""\n" + ...
+            fprintf("Wing-body ""%s""\n" + ...
                     "\ttool = %s\n" + ...
                     "\tRe = %g\n" + ...
                     "\txcg = %.6f m\n" + ...

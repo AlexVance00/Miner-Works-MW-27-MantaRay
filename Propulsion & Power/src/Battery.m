@@ -1,29 +1,37 @@
-% Stores battery (power plant energy storage) data. Initialized with a
-% configName input, which it uses to search the configFile for what data to
-% pull.
+% Stores battery (power plant energy storage) data.
+% Pass it a config name (or an array of names) and it reads that config
+% from config/batteryConfigs.txt, returning the object(s)
 % -------------------------------------------------------------------------
 % Dependencies
-%   1) battery_data.txt
-%   2) GetConfigData.m Version 2.1
+%   1) config/batteryConfigs.txt
+%   2) GetConfigData.m
 % -------------------------------------------------------------------------
 % Assumptions
 %   1) V is the nominal pack voltage, used to turn capacity (mAh) into
 %       energy (Wh)
+%   2) CRate is the continuous discharge rating
 % -------------------------------------------------------------------------
 % Comments
-%   1) Vectorized. Pass in configName as an array and a same-sized array of
-%       Battery objects will be returned
-%   2) Dependent properties give the energy, the max continuous current
-%       and the max continuous power implied by capacity and C rating
+%   1) Vectorized. Pass in configName as an array and a same-sized array
+%       of objects is returned
+%   2) Dependent properties give the energy, max continuous current and
+%       max continuous power implied by capacity and C rating
+% -------------------------------------------------------------------------
+% Sources
+%   None listed yet
 % -------------------------------------------------------------------------
 % Document Version 1.0
 % -------------------------------------------------------------------------
 % MATLAB Version R2025a, also compatible with:
 %   - R2024b
+% -------------------------------------------------------------------------
+% Developed by Alex Vance (AlexVance00 on Github), partially with Claude
+% Opus 5.5 (Medium)
+% -------------------------------------------------------------------------
 classdef Battery
 
     properties (Constant)
-        configFile = "battery_data.txt";
+        configFile = "batteryConfigs.txt";
     end
 
     properties (SetAccess = private)
