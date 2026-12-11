@@ -119,12 +119,13 @@ classdef Propeller
 
     methods (Access = private)
         function obj = readPerfDataFile(obj)
-            configFileSearchMatches = dir(fullfile(pwd, "**", obj.perfDataFilename));
+            projectRoot = fileparts(fileparts(mfilename("fullpath"))); % one up from src/
+            configFileSearchMatches = dir(fullfile(projectRoot, "**", obj.perfDataFilename));
 
             % Check if no matches were found
             if isempty(configFileSearchMatches)
                 % If none were found, throw error- it needs to be found
-                error("Propeller performance data file ""%s"" not found in working directory ""%s""\n", obj.perfDataFilename, pwd);
+                error("Propeller performance data file ""%s"" not found in project directory ""%s""\n", obj.perfDataFilename, projectRoot);
             end
         
             % If there's a match, continue. Use first match found, ignore

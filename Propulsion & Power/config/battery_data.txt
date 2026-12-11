@@ -36,10 +36,10 @@ V = 11.1
 cells = 3
 \END\
 
-\Powerhobby_3000mAh_3S_30C\
-W = 0.195
-capacity = 3000
-CRate = 35
+\LiperiorEndurance_6000mAh_3S_80C\
+W = 0.440
+capacity = 6000
+CRate = 80
 V = 11.1
 cells = 3
 \END\

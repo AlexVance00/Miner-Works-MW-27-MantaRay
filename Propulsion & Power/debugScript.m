@@ -1,4 +1,5 @@
 % For debugging various tools in this software suite
+addpath(fullfile(fileparts(mfilename("fullpath")), "src"));
 airfoilConfigName = "e193r3";
 motorConfigName = "Cobra_C3510_16";
 propellerConfigName = "APC_8x6E";

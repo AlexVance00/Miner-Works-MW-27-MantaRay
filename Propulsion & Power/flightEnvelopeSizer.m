@@ -62,6 +62,9 @@ clc
 clear
 close all
 
+% Classes are in src/ and the calculation trace code in trace/
+addpath(fullfile(fileparts(mfilename("fullpath")), "src"), fullfile(fileparts(mfilename("fullpath")), "trace"));
+
 %% 0) XFLR5 Parameter Estimations
 % Settable flag for executing this section
 flagEstimateXFLR5Params = false;
@@ -288,7 +291,7 @@ propellerConfigName = "APC_10x5E";
 ESCConfigName = "Aerostar_RVS_G2_30A";
 wingBodySimConfigName = "VSPAERO_v6"; % only read if an aeroCases entry uses it
 receiverConfigName = "FrSky_Archer_R10Plus";
-batteryConfigName = "Powerhobby_3000mAh_3S_30C";
+batteryConfigName = "LiperiorEndurance_6000mAh_3S_80C";
 % Servo configs from servo.txt, same order as servoCounts and servoDutyCycles
 % in section 1. PLACEHOLDER names, replace them with real configs
 servoConfigNames = ["MG996R", "HS55", "HS55", "HS55", "HS55"];

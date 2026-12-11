@@ -70,7 +70,7 @@ function data = GetConfigData(args)
     end
 
     % Search project directory for configFile, store matches
-    projectRoot = fileparts(mfilename("fullpath"));
+    projectRoot = fileparts(fileparts(mfilename("fullpath"))); % one up from src/
     configFileSearchMatches = dir(fullfile(projectRoot, "**", configFile));
 
     % Check if no matches were found
