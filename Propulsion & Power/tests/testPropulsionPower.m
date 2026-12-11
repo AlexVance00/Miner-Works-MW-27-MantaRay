@@ -121,6 +121,12 @@ servo = Servo("HS55", 0.1);
 assert(abs(servo.averageCurrent(6) - (0.9 * INoLoad + 0.1 * IStall)) < tol, "Servo average current is off");
 assert(abs(servo.averagePower(6) - 6 * servo.averageCurrent(6)) < tol, "Servo power should be V times I");
 
+%% Servo stall torque follows the listed values
+servo = Servo("MG996R");
+assert(abs(servo.stallTorque(4.8) - servo.Torque_4_8V) < tol && abs(servo.stallTorque(6) - servo.Torque_6V) < tol, "Torque at listed voltages is off");
+assert(abs(servo.stallTorque(5.4) - mean([servo.Torque_4_8V, servo.Torque_6V])) < tol, "Torque between listed voltages should be linear");
+
+
 %% EnduranceSim.split pairs configurations by index
 settings = simSettings();
 c = settings.configs;
@@ -150,7 +156,7 @@ trace = readlines(traceFile);
 delete(traceFile);
 assert(~any(contains(trace, "CHECK:")), "Calculation trace has lines marked CHECK");
 for cr = thisSim.results.caseResults
-    missions = thisSim.results.EUsable / cr.power.ETotal;
+    missions = thisSim.results.EUsable / cr.power.ERequired;
     assert(isfinite(missions) && missions > 0, cr.name + ": missions per charge isn't a positive number");
 end
 assert(contains(thisSim.report, "Endurance Estimate"), "Report is missing the endurance section");

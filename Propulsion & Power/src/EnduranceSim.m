@@ -95,7 +95,7 @@ classdef EnduranceSim
                 for ir = 1:numel(r.caseResults)
                     pw = r.caseResults(ir).power;
                     rows(end+1, :) = {k, obj(k).configs.motor, obj(k).configs.propeller, obj(k).configs.battery, ...
-                        r.caseResults(ir).name, r.EUsable / pw.ETotal, r.EUsable / pw.PAvgTotal * 60}; %#ok<AGROW>
+                        r.caseResults(ir).name, r.EUsable / pw.ERequired, r.EUsable / (obj(k).settings.DF * pw.PAvgTotal) * 60}; %#ok<AGROW>
                 end
             end
             T = cell2table(rows, "VariableNames", ["Sim", "Motor", "Propeller", "Battery", "Case", "MissionsPerCharge", "EnduranceMin"]);

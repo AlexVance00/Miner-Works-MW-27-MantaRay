@@ -1,0 +1,2183 @@
+
+========================================================================
+KNOWN VALUES
+========================================================================
+
+--- Manual inputs (section 1) ---
+  b_in                   = 90           in         (span)
+  S                      = 6.69         ft^2       (planform area)
+  WAirframe              = 105          oz         (with payload, no prop or power system)
+  Wp_oz                  = 9.5          oz         (payload weight)
+  e                      = 0.67                    (Oswald efficiency factor)
+  CD0                    = 0.06                    (parasite drag coefficient, estimate)
+  rho                    = 0.0023769    slug/ft^3  (air density)
+  g0                     = 32.174       ft/s^2     (gravity)
+  ft_per_m               = 3.281        ft/m       (conversion)
+  N_per_lbf              = 4.448        N/lbf      (conversion)
+  numMotors              = 2                       (motor count)
+  loss                   = 0.2                     (installed thrust loss fraction)
+  operatingAltitude      = 200          ft         (input)
+  minCruiseToStall       = 1.3                     (input)
+  durationCruise         = 567          s          (input)
+  durationMaxSpeed       = 120          s          (input)
+  durationTurning        = 60           s          (input)
+  bank                   = 45           deg        (turning mode bank angle)
+  nMax                   = 3                       (structural load factor limit)
+  descentAngle           = 5            deg        (input)
+  descentSpeedRatio      = 1.4          x vStall   (input)
+  hObstacle              = 20           ft         (input)
+  approachAngle          = 3            deg        (input)
+  approachRatio          = 1.3          x vStall   (input)
+  flareRatio             = 1.23         x vStall   (input)
+  touchdownRatio         = 1.15         x vStall   (input)
+  tFreeRoll              = 1            s          (input)
+  muRoll                 = 0.04                    (landing rollout friction)
+  CLRollInput            = 0.3                     (CL on the ground)
+  DF                     = 1.05                    (battery design factor)
+  finalChargePct         = 20           %          (reserve)
+  VServos                = 6            V          (servo supply)
+  etaBEC                 = 0.85                    (BEC efficiency)
+
+--- Component data (config files) ---
+  kv                     = 1200         RPM/V      (Cobra_C3510_16)
+  Io                     = 1.4          A          (Cobra_C3510_16)
+  R                      = 0.028        ohm        (Cobra_C3510_16)
+  VBatt                  = 11.1         V          (3.7 V per cell, used for the motors)
+  RPMmax                 = 10298        RPM        (motor datasheet for this prop)
+  Note: The top prop data block (RPMmax) is interpolated, 0.298 of the way from the 10000 to the 11000 RPM block
+  etaESC                 = 0.82                    (ESC efficiency estimate)
+  VBEC                   = 6            V          (Aerostar_RVS_G2_40A)
+  capacity               = 6000         mAh        (LiperiorEndurance_6000mAh_3S_80C)
+  V_pack                 = 11.1         V          (LiperiorEndurance_6000mAh_3S_80C)
+  CRate                  = 80           1/hr       (LiperiorEndurance_6000mAh_3S_80C)
+  I_receiver             = 0.1          A          (FrSky_Archer_R10Plus)
+
+========================================================================
+POWERTRAIN CALIBRATION (ESC input to prop)
+========================================================================
+  Vbench                 = 11.1         V          (bench test with this prop)
+  Ibench                 = 30.25        A          (bench test, per motor)
+  RPMbench               = 10298        RPM        (bench test)
+  Pprop                  = 237.863      W          (prop data, static, at RPMbench)
+  EMF = RPMbench / kv
+      = 10298 / 1200
+      = 8.58167 V
+  REff = (Vbench - EMF) / Ibench
+      = (11.1 - 8.58167) / 30.25
+      = 0.0832507 ohm
+  IoEff = Ibench - Pprop / EMF
+      = 30.25 - 237.863 / 8.58167
+      = 2.53248 A
+
+========================================================================
+DERIVED VALUES
+========================================================================
+  b = b_in / 12
+      = 90 / 12
+      = 7.5 ft
+  WMotors = numMotors * (mMotor + mProp + mESC) * kgToOz
+      = 2 * (0.141 + 0.0201282 + 0.037) * 35.274
+      = 13.9775 oz
+  WServos = sumOfCountTimesMass * kgToOz
+      = 0.418 * 35.274
+      = 14.7445 oz
+  WRxBatt = (mReceiver + mBattery) * kgToOz
+      = (0.013 + 0.44) * 35.274
+      = 15.9791 oz
+  WPowerPlant = WMotors + WServos + WRxBatt
+      = 13.9775 + 14.7445 + 15.9791
+      = 44.7012 oz
+  W = (WAirframe + WPowerPlant) / 16
+      = (105 + 44.7012) / 16
+      = 9.35632 lbf
+  Wp = Wp_oz / 16
+      = 9.5 / 16
+      = 0.59375 lbf
+  W0 = W - Wp
+      = 9.35632 - 0.59375
+      = 8.76257 lbf
+  AR = b^2 / S
+      = 7.5^2 / 6.69
+      = 8.40807 
+  S_SI = S / ft_per_m^2
+      = 6.69 / 3.281^2
+      = 0.621461 m^2
+  rho_SI = rho * N_per_lbf * ft_per_m^4
+      = 0.0023769 * 4.448 * 3.281^4
+      = 1.22518 kg/m^3
+
+--- Aero model: wingBody lift, wingBody drag ---
+  Note: CLmax = 0.828, the highest CL in the VSPAERO_v6 table
+
+========================================================================
+MODE ANALYSES: wingBody lift, wingBody drag | Payload
+========================================================================
+
+--- Weight and stall speed ---
+  W_SI = W_lbf * N_per_lbf
+      = 9.35632 * 4.448
+      = 41.6169 N
+  vStall_SI = sqrt(2 * W_SI / (rho_SI * S_SI * CLmax))
+      = sqrt(2 * 41.6169 / (1.22518 * 0.621461 * 0.828))
+      = 11.4902 m/s
+  vStall = vStall_SI * ft_per_m
+      = 11.4902 * 3.281
+      = 37.6994 ft/s
+
+--- Takeoff ---
+  vTakeoff = 1.1 * vStall
+      = 1.1 * 37.6994
+      = 41.4693 ft/s
+  SR = 3 * vTakeoff
+      = 3 * 41.4693
+      = 124.408 ft
+  CDTakeoff: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CDTakeoff = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0552 + (0.828 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
+      = 0.0637 
+  qAvg = 0.5 * rho * (0.7 * vTakeoff)^2
+      = 0.5 * 0.0023769 * (0.7 * 41.4693)^2
+      = 1.00145 lbf/ft^2
+  Note: Takeoff thrust is the most the propulsion system gives at 0.7 vTakeoff
+
+--- Takeoff : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  Note: 19.525 N asked for, but the prop can't give that here, so 19.3297 N is used
+  v                      = 8.84746      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 19.3297 / 2 / (1 - 0.2)
+      = 12.0811 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (8.51587, 11.5) and (9.46357, 11.062)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 11.5 + (8.84746 - 8.51587) / (9.46357 - 8.51587) * (11.062 - 11.5)
+      = 11.3467 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (8.51587, 219.525) and (9.46357, 217.384)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 219.525 + (8.84746 - 8.51587) / (9.46357 - 8.51587) * (217.384 - 219.525)
+      = 218.776 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (8.77164, 12.2393) and (9.74731, 11.773)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 12.2393 + (8.84746 - 8.77164) / (9.74731 - 8.77164) * (11.773 - 12.2393)
+      = 12.2031 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (8.77164, 241.109) and (9.74731, 238.747)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 241.109 + (8.84746 - 8.77164) / (9.74731 - 8.77164) * (238.747 - 241.109)
+      = 240.926 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (11.3467, 10000) and (12.2031, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (12.0811 - 11.3467) / (12.2031 - 11.3467) * (10298 - 10000)
+      = 10255.5 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 218.776) and (10298, 240.926)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 218.776 + (10255.5 - 10000) / (10298 - 10000) * (240.926 - 218.776)
+      = 237.769 W
+  EMF = RPM / kv
+      = 10255.5 / 1200
+      = 8.54628 V
+  IMotor = P / EMF + IoEff
+      = 237.769 / 8.54628 + 2.53248
+      = 30.3539 A
+  VMotor = EMF + IMotor * REff
+      = 8.54628 + 30.3539 * 0.0832507
+      = 11.0733 V
+  throttle = VMotor / VBatt * 100
+      = 11.0733 / 11.1 * 100
+      = 99.7591 %
+  PShaft = numMotors * P
+      = 2 * 237.769
+      = 475.538 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.0733 * 30.3539
+      = 672.232 W
+  PBattery = PElecMotors / etaESC
+      = 672.232 / 1
+      = 672.232 W
+  IBattery = PBattery / VBatt
+      = 672.232 / 11.1
+      = 60.5615 A
+  PLossMotors = PElecMotors - PShaft
+      = 672.232 - 475.538
+      = 196.694 W
+  PLossESC = PBattery - PElecMotors
+      = 672.232 - 672.232
+      = 0 W
+  TGroundroll = TUsed / N_per_lbf
+      = 19.3297 / 4.448
+      = 4.34571 lbf
+  accel = g0 * (T / W - mu - (CD - mu * CL) * q * S / W)
+      = 32.174 * (4.34571 / 9.35632 - 0.04 - (0.0637 - 0.04 * 0.828) * 1.00145 * 6.69 / 9.35632)
+      = 12.9523 ft/s^2
+  distGroundroll = vTakeoff^2 / (2 * accel) + SR
+      = 41.4693^2 / (2 * 12.9523) + 124.408
+      = 190.794 ft
+  tGroundroll = vTakeoff / accel
+      = 41.4693 / 12.9523
+      = 3.20169 s
+  vTransition = 1.15 * vStall
+      = 1.15 * 37.6994
+      = 43.3543 ft/s
+  RTransition = vTransition^2 / (0.2 * g0)
+      = 43.3543^2 / (0.2 * 32.174)
+      = 292.098 ft
+  Note: gammaClimb = 0.304622 rad comes from the climb point worked out under Climb below
+  hTransition = R * (1 - cos(gamma))
+      = 292.098 * (1 - cos(0.304622))
+      = 13.4481 ft
+  sTransition = R * sin(gamma)
+      = 292.098 * sin(0.304622)
+      = 87.6098 ft
+  tTransition = R * gamma / vTransition
+      = 292.098 * 0.304622 / 43.3543
+      = 2.05238 s
+  distTakeoff = distGroundroll + sTransition
+      = 190.794 + 87.6098
+      = 278.404 ft
+  tTakeoff = tGroundroll + tRotation + tTransition
+      = 3.20169 + 1 + 2.05238
+      = 6.25408 s
+
+--- Climb ---
+  Note: Best climb point is searched over 20 speeds at each RPM block (v >= 1.2 vStall). Only the winning point is shown: 10298 RPM
+  v = vStall + (r - 1) / (n - 1) * (vPropMax - vStall)
+      = 37.6994 + (4 - 1) / (20 - 1) * (89.5404 - 37.6994)
+      = 45.8848 ft/s
+  TPerMotor: lookup in prop table (v m/s, T N), between rows (13.6469, 9.67708) and (14.6194, 9.09592)
+  TPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.67708 + (13.985 - 13.6469) / (14.6194 - 13.6469) * (9.09592 - 9.67708)
+      = 9.47502 N
+  TA = TPerMotor * numMotors * (1 - loss)
+      = 9.47502 * 2 * (1 - 0.2)
+      = 15.16 N
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 45.8848^2
+      = 2.50218 lbf/ft^2
+  CL = W / (q * S)
+      = 9.35632 / (2.50218 * 6.69)
+      = 0.558934 
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0347 + (0.558934 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
+      = 0.0359633 
+  D = q * CD * S * N_per_lbf
+      = 2.50218 * 0.0359633 * 6.69 * 4.448
+      = 2.67775 N
+  gammaClimb = asin((TA - D) / W_SI)
+      = asin((15.16 - 2.67775) / 41.6169)
+      = 0.304622 rad
+  alphaTrim: lookup in wing-body (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
+  alphaTrim = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = (-2.41) + (0.558934 - 0.534) / (0.609 - 0.534) * ((-1.47) - (-2.41))
+      = -2.09749 deg
+
+--- Climb : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 13.985       m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 15.16 / 2 / (1 - 0.2)
+      = 9.47502 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (13.2499, 9.093) and (14.1931, 8.547)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.093 + (13.985 - 13.2499) / (14.1931 - 13.2499) * (8.547 - 9.093)
+      = 8.66747 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (13.2499, 201.994) and (14.1931, 196.283)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 201.994 + (13.985 - 13.2499) / (14.1931 - 13.2499) * (196.283 - 201.994)
+      = 197.543 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (13.6469, 9.67708) and (14.6194, 9.09592)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.67708 + (13.985 - 13.6469) / (14.6194 - 13.6469) * (9.09592 - 9.67708)
+      = 9.47502 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (13.6469, 221.767) and (14.6194, 215.465)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 221.767 + (13.985 - 13.6469) / (14.6194 - 13.6469) * (215.465 - 221.767)
+      = 219.576 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (8.66747, 10000) and (9.47502, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (9.47502 - 8.66747) / (9.47502 - 8.66747) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 197.543) and (10298, 219.576)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 197.543 + (10298 - 10000) / (10298 - 10000) * (219.576 - 197.543)
+      = 219.576 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 219.576 / 8.58167 + 2.53248
+      = 28.1191 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 28.1191 * 0.0832507
+      = 10.9226 V
+  throttle = VMotor / VBatt * 100
+      = 10.9226 / 11.1 * 100
+      = 98.4018 %
+  PShaft = numMotors * P
+      = 2 * 219.576
+      = 439.151 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 10.9226 * 28.1191
+      = 614.267 W
+  PBattery = PElecMotors / etaESC
+      = 614.267 / 1
+      = 614.267 W
+  IBattery = PBattery / VBatt
+      = 614.267 / 11.1
+      = 55.3394 A
+  PLossMotors = PElecMotors - PShaft
+      = 614.267 - 439.151
+      = 175.116 W
+  PLossESC = PBattery - PElecMotors
+      = 614.267 - 614.267
+      = 0 W
+  gamma = asin((TUsed - D) / W_SI)
+      = asin((15.16 - 2.67775) / 41.6169)
+      = 0.304622 rad
+  rateOfClimb = vClimb * sin(gamma)
+      = 45.8848 * sin(0.304622)
+      = 13.7624 ft/s
+  hClimb = max(hOp - hTransition, 0)
+      = max(200 - 13.4481, 0)
+      = 186.552 ft
+  tClimb = hClimb / rateOfClimb
+      = 186.552 / 13.7624
+      = 13.5552 s
+
+--- Cruise ---
+  Note: Max L/D is searched over 4001 CL values up to CLmax, the winner is CL = 0.68407
+  CDBest: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CDBest = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
+      = 0.0429048 
+  LDmax = CL / CD
+      = 0.68407 / 0.0429048
+      = 15.9439 
+  vMaxLD = sqrt(W * 2 / rho / CL / S)
+      = sqrt(9.35632 * 2 / 0.0023769 / 0.68407 / 6.69)
+      = 41.4762 ft/s
+  Note: Cruise speed used is 49.0092 ft/s (the larger of vMaxLD and minCruiseToStall x vStall, unless the prop can't hold it)
+  CLCruise = W * 2 / rho / v^2 / S
+      = 9.35632 * 2 / 0.0023769 / 49.0092^2 / 6.69
+      = 0.489941 
+  CDCruise: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
+      = 0.0327614 
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 49.0092^2
+      = 2.85454 lbf/ft^2
+  TCruise = CD * q * S
+      = 0.0327614 * 2.85454 * 6.69
+      = 0.625639 lbf
+  alphaCruise: lookup in wing-body (CL, alpha), between rows (0.459, -3.35) and (0.534, -2.41)
+  alphaCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = (-3.35) + (0.489941 - 0.459) / (0.534 - 0.459) * ((-2.41) - (-3.35))
+      = -2.96221 deg
+  LDCruise = CL / CD
+      = 0.489941 / 0.0327614
+      = 14.9548 
+
+--- Cruise : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 14.9373      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 2.78284 / 2 / (1 - 0.2)
+      = 1.73928 N
+  T_RPM6000: lookup in prop table RPM6000 (v m/s, T N), between rows (14.5999, 0.667) and (15.1632, 0.441)
+  T_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.667 + (14.9373 - 14.5999) / (15.1632 - 14.5999) * (0.441 - 0.667)
+      = 0.53164 N
+  P_RPM6000: lookup in prop table RPM6000 (v m/s, P W), between rows (14.5999, 21.713) and (15.1632, 18.955)
+  P_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 21.713 + (14.9373 - 14.5999) / (15.1632 - 14.5999) * (18.955 - 21.713)
+      = 20.0611 W
+  T_RPM7000: lookup in prop table RPM7000 (v m/s, T N), between rows (14.4077, 2.159) and (15.0648, 1.851)
+  T_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 2.159 + (14.9373 - 14.4077) / (15.0648 - 14.4077) * (1.851 - 2.159)
+      = 1.91079 N
+  P_RPM7000: lookup in prop table RPM7000 (v m/s, P W), between rows (14.4077, 49.315) and (15.0648, 45.624)
+  P_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 49.315 + (14.9373 - 14.4077) / (15.0648 - 14.4077) * (45.624 - 49.315)
+      = 46.3405 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (0.53164, 6000) and (1.91079, 7000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 6000 + (1.73928 - 0.53164) / (1.91079 - 0.53164) * (7000 - 6000)
+      = 6875.64 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (6000, 20.0611) and (7000, 46.3405)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 20.0611 + (6875.64 - 6000) / (7000 - 6000) * (46.3405 - 20.0611)
+      = 43.0724 W
+  EMF = RPM / kv
+      = 6875.64 / 1200
+      = 5.7297 V
+  IMotor = P / EMF + IoEff
+      = 43.0724 / 5.7297 + 2.53248
+      = 10.0499 A
+  VMotor = EMF + IMotor * REff
+      = 5.7297 + 10.0499 * 0.0832507
+      = 6.56636 V
+  throttle = VMotor / VBatt * 100
+      = 6.56636 / 11.1 * 100
+      = 59.1564 %
+  PShaft = numMotors * P
+      = 2 * 43.0724
+      = 86.1448 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 6.56636 * 10.0499
+      = 131.982 W
+  PBattery = PElecMotors / etaESC
+      = 131.982 / 1
+      = 131.982 W
+  IBattery = PBattery / VBatt
+      = 131.982 / 11.1
+      = 11.8903 A
+  PLossMotors = PElecMotors - PShaft
+      = 131.982 - 86.1448
+      = 45.8373 W
+  PLossESC = PBattery - PElecMotors
+      = 131.982 - 131.982
+      = 0 W
+
+--- Max speed ---
+  Note: Max speed is where thrust available at 10298 RPM drops to the drag, between two of the 20 swept speeds
+  TPerMotor_15: lookup in prop table (v m/s, T N), between rows (22.4185, 3.89963) and (23.3942, 3.20961)
+  TPerMotor_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.89963 + (23.1326 - 22.4185) / (23.3942 - 22.4185) * (3.20961 - 3.89963)
+      = 3.39461 N
+  TA_15 = T * numMotors * (1 - loss)
+      = 3.39461 * 2 * (1 - 0.2)
+      = 5.43138 N
+  q_15 = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 75.8981^2
+      = 6.84608 lbf/ft^2
+  CL_15 = W / (q * S)
+      = 9.35632 / (6.84608 * 6.69)
+      = 0.204285 
+  CD_15: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0237 + (0.204285 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
+      = 0.0243989 
+  D_15 = q * CD * S * N_per_lbf
+      = 6.84608 * 0.0243989 * 6.69 * 4.448
+      = 4.97053 N
+  TNet_15 = TA - D
+      = 5.43138 - 4.97053
+      = 0.460848 N
+  TPerMotor_16: lookup in prop table (v m/s, T N), between rows (23.3942, 3.20961) and (24.3667, 2.5183)
+  TPerMotor_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.20961 + (23.9642 - 23.3942) / (24.3667 - 23.3942) * (2.5183 - 3.20961)
+      = 2.80442 N
+  TA_16 = T * numMotors * (1 - loss)
+      = 2.80442 * 2 * (1 - 0.2)
+      = 4.48708 N
+  q_16 = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 78.6265^2
+      = 7.34715 lbf/ft^2
+  CL_16 = W / (q * S)
+      = 9.35632 / (7.34715 * 6.69)
+      = 0.190353 
+  CD_16: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0237 + (0.190353 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
+      = 0.0241972 
+  D_16 = q * CD * S * N_per_lbf
+      = 7.34715 * 0.0241972 * 6.69 * 4.448
+      = 5.29024 N
+  TNet_16 = TA - D
+      = 4.48708 - 5.29024
+      = -0.803163 N
+  vMax = v1 + n1 / (n1 - n2) * (v2 - v1)
+      = 75.8981 + 0.460848 / (0.460848 - (-0.803163)) * (78.6265 - 75.8981)
+      = 76.8928 ft/s
+  Note: TMax is the thrust available at vMax (equal to the drag there), not the most thrust the system can make
+  TMax: lookup in the swept (v ft/s, TA N) points, between rows (75.8981, 5.43138) and (78.6265, 4.48708)
+  TMax = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 5.43138 + (76.8928 - 75.8981) / (78.6265 - 75.8981) * (4.48708 - 5.43138)
+      = 5.08709 N
+
+--- Max speed : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 23.4358      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 5.08709 / 2 / (1 - 0.2)
+      = 3.17943 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (22.7135, 3.018) and (23.6567, 2.369)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.018 + (23.4358 - 22.7135) / (23.6567 - 22.7135) * (2.369 - 3.018)
+      = 2.52099 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (22.7135, 112.386) and (23.6567, 99.737)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 112.386 + (23.4358 - 22.7135) / (23.6567 - 22.7135) * (99.737 - 112.386)
+      = 102.699 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (23.3942, 3.20961) and (24.3667, 2.5183)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.20961 + (23.4358 - 23.3942) / (24.3667 - 23.3942) * (2.5183 - 3.20961)
+      = 3.18003 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (23.3942, 122.877) and (24.3667, 108.917)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 122.877 + (23.4358 - 23.3942) / (24.3667 - 23.3942) * (108.917 - 122.877)
+      = 122.28 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (2.52099, 10000) and (3.18003, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (3.17943 - 2.52099) / (3.18003 - 2.52099) * (10298 - 10000)
+      = 10297.7 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 102.699) and (10298, 122.28)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 102.699 + (10297.7 - 10000) / (10298 - 10000) * (122.28 - 102.699)
+      = 122.262 W
+  EMF = RPM / kv
+      = 10297.7 / 1200
+      = 8.58144 V
+  IMotor = P / EMF + IoEff
+      = 122.262 / 8.58144 + 2.53248
+      = 16.7797 A
+  VMotor = EMF + IMotor * REff
+      = 8.58144 + 16.7797 * 0.0832507
+      = 9.97836 V
+  throttle = VMotor / VBatt * 100
+      = 9.97836 / 11.1 * 100
+      = 89.8952 %
+  PShaft = numMotors * P
+      = 2 * 122.262
+      = 244.524 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 9.97836 * 16.7797
+      = 334.869 W
+  PBattery = PElecMotors / etaESC
+      = 334.869 / 1
+      = 334.869 W
+  IBattery = PBattery / VBatt
+      = 334.869 / 11.1
+      = 30.1683 A
+  PLossMotors = PElecMotors - PShaft
+      = 334.869 - 244.524
+      = 90.3447 W
+  PLossESC = PBattery - PElecMotors
+      = 334.869 - 334.869
+      = 0 W
+
+--- Level turn ---
+  WS = W / S
+      = 9.35632 / 6.69
+      = 1.39855 lbf/ft^2
+  vCorner = sqrt(2 * nMax * WS / (rho * CLmax))
+      = sqrt(2 * 3 * 1.39855 / (0.0023769 * 0.828))
+      = 65.2972 ft/s
+  turnRate = g0 * sqrt(nMax^2 - 1) / vCorner * 180 / pi
+      = 32.174 * sqrt(3^2 - 1) / 65.2972 * 180 / pi
+      = 79.8506 deg/s
+  radius = vCorner^2 / (g0 * sqrt(nMax^2 - 1))
+      = 65.2972^2 / (32.174 * sqrt(3^2 - 1))
+      = 46.8532 ft
+  Note: Best sustained turn is searched over 100 speeds and 200 load factors, only the winner is shown
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 65.8078^2
+      = 5.14678 lbf/ft^2
+  TA: lookup in the swept (v ft/s, TA lbf) points, between rows (64.9841, 2.05795) and (67.7126, 1.85122)
+  TA = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 2.05795 + (65.8078 - 64.9841) / (67.7126 - 64.9841) * (1.85122 - 2.05795)
+      = 1.99554 lbf
+  CL = n * W / (q * S)
+      = 2.98995 * 9.35632 / (5.14678 * 6.69)
+      = 0.81247 
+  CD: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0552 + (0.81247 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
+      = 0.0576997 
+  D = CD * q * S
+      = 0.0576997 * 5.14678 * 6.69
+      = 1.98672 lbf
+  turnRate = g0 * sqrt(n^2 - 1) / v * 180 / pi
+      = 32.174 * sqrt(2.98995^2 - 1) / 65.8078 * 180 / pi
+      = 78.9323 deg/s
+
+--- Turning mode ---
+  n = 1 / cos(bank * pi / 180)
+      = 1 / cos(45 * pi / 180)
+      = 1.41421 
+  v = max(vCruise, 1.2 * vStall * sqrt(n))
+      = max(49.0092, 1.2 * 37.6994 * sqrt(1.41421))
+      = 53.7988 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 53.7988^2
+      = 3.43975 lbf/ft^2
+  CL = n * W / (q * S)
+      = 1.41421 * 9.35632 / (3.43975 * 6.69)
+      = 0.575 
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0347 + (0.575 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
+      = 0.0367773 
+  T = CD * q * S
+      = 0.0367773 * 3.43975 * 6.69
+      = 0.846316 lbf
+  turnRate = g0 * sqrt(n^2 - 1) / v * 180 / pi
+      = 32.174 * sqrt(1.41421^2 - 1) / 53.7988 * 180 / pi
+      = 34.2653 deg/s
+  radius = v^2 / (g0 * sqrt(n^2 - 1))
+      = 53.7988^2 / (32.174 * sqrt(1.41421^2 - 1))
+      = 89.9581 ft
+
+--- Turning : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 16.3971      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 3.76441 / 2 / (1 - 0.2)
+      = 2.35276 N
+  T_RPM7000: lookup in prop table RPM7000 (v m/s, T N), between rows (16.3746, 1.23) and (17.0273, 0.919)
+  T_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 1.23 + (16.3971 - 16.3746) / (17.0273 - 16.3746) * (0.919 - 1.23)
+      = 1.21929 N
+  P_RPM7000: lookup in prop table RPM7000 (v m/s, P W), between rows (16.3746, 37.635) and (17.0273, 33.363)
+  P_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 37.635 + (16.3971 - 16.3746) / (17.0273 - 16.3746) * (33.363 - 37.635)
+      = 37.4879 W
+  T_RPM8000: lookup in prop table RPM8000 (v m/s, T N), between rows (15.7354, 3.224) and (16.4819, 2.824)
+  T_RPM8000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.224 + (16.3971 - 15.7354) / (16.4819 - 15.7354) * (2.824 - 3.224)
+      = 2.86945 N
+  P_RPM8000: lookup in prop table RPM8000 (v m/s, P W), between rows (15.7354, 77.64) and (16.4819, 72.382)
+  P_RPM8000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 77.64 + (16.3971 - 15.7354) / (16.4819 - 15.7354) * (72.382 - 77.64)
+      = 72.9794 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (1.21929, 7000) and (2.86945, 8000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 7000 + (2.35276 - 1.21929) / (2.86945 - 1.21929) * (8000 - 7000)
+      = 7686.89 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (7000, 37.4879) and (8000, 72.9794)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 37.4879 + (7686.89 - 7000) / (8000 - 7000) * (72.9794 - 37.4879)
+      = 61.8665 W
+  EMF = RPM / kv
+      = 7686.89 / 1200
+      = 6.40574 V
+  IMotor = P / EMF + IoEff
+      = 61.8665 / 6.40574 + 2.53248
+      = 12.1905 A
+  VMotor = EMF + IMotor * REff
+      = 6.40574 + 12.1905 * 0.0832507
+      = 7.4206 V
+  throttle = VMotor / VBatt * 100
+      = 7.4206 / 11.1 * 100
+      = 66.8523 %
+  PShaft = numMotors * P
+      = 2 * 61.8665
+      = 123.733 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 7.4206 * 12.1905
+      = 180.921 W
+  PBattery = PElecMotors / etaESC
+      = 180.921 / 1
+      = 180.921 W
+  IBattery = PBattery / VBatt
+      = 180.921 / 11.1
+      = 16.2992 A
+  PLossMotors = PElecMotors - PShaft
+      = 180.921 - 123.733
+      = 57.1881 W
+  PLossESC = PBattery - PElecMotors
+      = 180.921 - 180.921
+      = 0 W
+
+--- Descent ---
+  vDescent = ratio * vStall
+      = 1.4 * 37.6994
+      = 52.7791 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 52.7791^2
+      = 3.31059 lbf/ft^2
+  CL = W / (q * S)
+      = 9.35632 / (3.31059 * 6.69)
+      = 0.422449 
+  CD: lookup in wing-body (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0287 + (0.422449 - 0.383) / (0.459 - 0.383) * (0.0314 - 0.0287)
+      = 0.0301015 
+  D = CD * q * S
+      = 0.0301015 * 3.31059 * 6.69
+      = 0.666682 lbf
+  TReq = D - W * sin(angle * pi / 180)
+      = 0.666682 - 9.35632 * sin(5 * pi / 180)
+      = -0.148775 lbf
+  Note: Thrust would be negative, so it glides with motors off
+  gamma = asin(D / W)
+      = asin(0.666682 / 9.35632)
+      = 0.0713151 rad
+  sinkRate = vDescent * sin(gamma)
+      = 52.7791 * sin(0.0713151)
+      = 3.76076 ft/s
+  hDescent = max(hOp - hObstacle, 0)
+      = max(200 - 20, 0)
+      = 180 ft
+  distDescent = h / tan(gamma)
+      = 180 / tan(0.0713151)
+      = 2519.73 ft
+  tDescent = h / sinkRate
+      = 180 / 3.76076
+      = 47.8627 s
+
+--- Landing ---
+  vApproach = ratio * vStall
+      = 1.3 * 37.6994
+      = 49.0092 ft/s
+  vFlare = ratio * vStall
+      = 1.23 * 37.6994
+      = 46.3702 ft/s
+  vTouchdown = ratio * vStall
+      = 1.15 * 37.6994
+      = 43.3543 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 49.0092^2
+      = 2.85454 lbf/ft^2
+  CL = W / (q * S)
+      = 9.35632 / (2.85454 * 6.69)
+      = 0.489941 
+  CDClean: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDClean = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
+      = 0.0327614 
+  CD = CDClean + paddles * dCD
+      = 0.0327614 + 0 * 0.044843
+      = 0.0327614 
+  D = CD * q * S
+      = 0.0327614 * 2.85454 * 6.69
+      = 0.625639 lbf
+  TReq = D - W * sin(angle * pi / 180)
+      = 0.625639 - 9.35632 * sin(3 * pi / 180)
+      = 0.135967 lbf
+
+--- Approach : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 14.9373      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 0.604782 / 2 / (1 - 0.2)
+      = 0.377989 N
+  Note: The 5000 RPM block makes no thrust at this speed, so a 0 N point is interpolated between it and the 6000 RPM block
+  frac = (v - v0Lo) / (v0Hi - v0Lo)
+      = (14.9373 - 13.5405) / (15.7219 - 13.5405)
+      = 0.6403 
+  RPM_0N = RPMLo + frac * (RPMHi - RPMLo)
+      = 5000 + 0.6403 * (6000 - 5000)
+      = 5640.3 RPM
+  P_0N = PLo + frac * (PHi - PLo)
+      = 8.354 + 0.6403 * (16.112 - 8.354)
+      = 13.3214 W
+  T_RPM6000: lookup in prop table RPM6000 (v m/s, T N), between rows (14.5999, 0.667) and (15.1632, 0.441)
+  T_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.667 + (14.9373 - 14.5999) / (15.1632 - 14.5999) * (0.441 - 0.667)
+      = 0.53164 N
+  P_RPM6000: lookup in prop table RPM6000 (v m/s, P W), between rows (14.5999, 21.713) and (15.1632, 18.955)
+  P_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 21.713 + (14.9373 - 14.5999) / (15.1632 - 14.5999) * (18.955 - 21.713)
+      = 20.0611 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (0, 5640.3) and (0.53164, 6000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 5640.3 + (0.377989 - 0) / (0.53164 - 0) * (6000 - 5640.3)
+      = 5896.04 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (5640.3, 13.3214) and (6000, 20.0611)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 13.3214 + (5896.04 - 5640.3) / (6000 - 5640.3) * (20.0611 - 13.3214)
+      = 18.1133 W
+  EMF = RPM / kv
+      = 5896.04 / 1200
+      = 4.91337 V
+  IMotor = P / EMF + IoEff
+      = 18.1133 / 4.91337 + 2.53248
+      = 6.21901 A
+  VMotor = EMF + IMotor * REff
+      = 4.91337 + 6.21901 * 0.0832507
+      = 5.4311 V
+  throttle = VMotor / VBatt * 100
+      = 5.4311 / 11.1 * 100
+      = 48.9289 %
+  PShaft = numMotors * P
+      = 2 * 18.1133
+      = 36.2265 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 5.4311 * 6.21901
+      = 67.5522 W
+  PBattery = PElecMotors / etaESC
+      = 67.5522 / 1
+      = 67.5522 W
+  IBattery = PBattery / VBatt
+      = 67.5522 / 11.1
+      = 6.08578 A
+  PLossMotors = PElecMotors - PShaft
+      = 67.5522 - 36.2265
+      = 31.3256 W
+  PLossESC = PBattery - PElecMotors
+      = 67.5522 - 67.5522
+      = 0 W
+  RFlare = vFlare^2 / (0.2 * g0)
+      = 46.3702^2 / (0.2 * 32.174)
+      = 334.151 ft
+  hFlare = R * (1 - cos(gammaA))
+      = 334.151 * (1 - cos(0.0523599))
+      = 0.457943 ft
+  distFlare = R * sin(gammaA)
+      = 334.151 * sin(0.0523599)
+      = 17.4881 ft
+  tFlare = R * gammaA / vFlare
+      = 334.151 * 0.0523599 / 46.3702
+      = 0.377314 s
+  hApproach = max(hObstacle - hFlare, 0)
+      = max(20 - 0.457943, 0)
+      = 19.5421 ft
+  distApproach = h / tan(gammaA)
+      = 19.5421 / tan(0.0523599)
+      = 372.885 ft
+  tApproach = h / (vApproach * sin(gammaA))
+      = 19.5421 / (49.0092 * sin(0.0523599))
+      = 7.61891 s
+  distFreeRoll = vTouchdown * tFreeRoll
+      = 43.3543 * 1
+      = 43.3543 ft
+  CLRoll = CLGround + paddles * dCL
+      = 0.3 + 0 * 0
+      = 0.3 
+  CDGround: lookup in wing-body (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
+  CDGround = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0248 + (0.3 - 0.232) / (0.307 - 0.232) * (0.0264 - 0.0248)
+      = 0.0262507 
+  CDRoll = CDGround + paddles * dCD
+      = 0.0262507 + 0 * 0.044843
+      = 0.0262507 
+  KT = -(mu + TReverse / W)
+      = -(0.04 + 0 / 9.35632)
+      = -0.04 
+  KA = rho / (2 * WS) * (mu * CL - CD)
+      = 0.0023769 / (2 * 1.39855) * (0.04 * 0.3 - 0.0262507)
+      = -1.21098e-05 s^2/ft^2
+  distBrake = log(KT / (KT + KA * v^2)) / (2 * g0 * KA)
+      = log((-0.04) / ((-0.04) + (-1.21098e-05) * 43.3543^2)) / (2 * 32.174 * (-1.21098e-05))
+      = 578.078 ft
+  tBrake = atan(v * sqrt(KA / KT)) / (g0 * sqrt(KT * KA))
+      = atan(43.3543 * sqrt((-1.21098e-05) / (-0.04))) / (32.174 * sqrt((-0.04) * (-1.21098e-05)))
+      = 28.8612 s
+  distLanding = distApproach + distFlare + distFreeRoll + distBrake
+      = 372.885 + 17.4881 + 43.3543 + 578.078
+      = 1011.8 ft
+  tLanding = tApproach + tFlare + tFreeRoll + tBrake
+      = 7.61891 + 0.377314 + 1 + 28.8612
+      = 37.8574 s
+  PAvgLanding = PApp * (tApproach + tFlare) / tLanding + PRev * tBrake / tLanding
+      = 67.5522 * (7.61891 + 0.377314) / 37.8574 + 0 * 28.8612 / 37.8574
+      = 14.2683 W
+
+========================================================================
+MODE ANALYSES: wingBody lift, wingBody drag | No payload
+========================================================================
+
+--- Weight and stall speed ---
+  W_SI = W_lbf * N_per_lbf
+      = 8.76257 * 4.448
+      = 38.9759 N
+  vStall_SI = sqrt(2 * W_SI / (rho_SI * S_SI * CLmax))
+      = sqrt(2 * 38.9759 / (1.22518 * 0.621461 * 0.828))
+      = 11.1196 m/s
+  vStall = vStall_SI * ft_per_m
+      = 11.1196 * 3.281
+      = 36.4836 ft/s
+
+--- Takeoff ---
+  vTakeoff = 1.1 * vStall
+      = 1.1 * 36.4836
+      = 40.1319 ft/s
+  SR = 3 * vTakeoff
+      = 3 * 40.1319
+      = 120.396 ft
+  CDTakeoff: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CDTakeoff = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0552 + (0.828 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
+      = 0.0637 
+  qAvg = 0.5 * rho * (0.7 * vTakeoff)^2
+      = 0.5 * 0.0023769 * (0.7 * 40.1319)^2
+      = 0.9379 lbf/ft^2
+  Note: Takeoff thrust is the most the propulsion system gives at 0.7 vTakeoff
+
+--- Takeoff : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  Note: 19.7355 N asked for, but the prop can't give that here, so 19.5381 N is used
+  v                      = 8.56213      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 19.5381 / 2 / (1 - 0.2)
+      = 12.2113 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (8.51587, 11.5) and (9.46357, 11.062)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 11.5 + (8.56213 - 8.51587) / (9.46357 - 8.51587) * (11.062 - 11.5)
+      = 11.4786 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (8.51587, 219.525) and (9.46357, 217.384)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 219.525 + (8.56213 - 8.51587) / (9.46357 - 8.51587) * (217.384 - 219.525)
+      = 219.42 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (7.79911, 12.6819) and (8.77164, 12.2393)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 12.6819 + (8.56213 - 7.79911) / (8.77164 - 7.79911) * (12.2393 - 12.6819)
+      = 12.3347 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (7.79911, 242.797) and (8.77164, 241.109)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 242.797 + (8.56213 - 7.79911) / (8.77164 - 7.79911) * (241.109 - 242.797)
+      = 241.473 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (11.4786, 10000) and (12.3347, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (12.2113 - 11.4786) / (12.3347 - 11.4786) * (10298 - 10000)
+      = 10255.1 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 219.42) and (10298, 241.473)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 219.42 + (10255.1 - 10000) / (10298 - 10000) * (241.473 - 219.42)
+      = 238.295 W
+  EMF = RPM / kv
+      = 10255.1 / 1200
+      = 8.54588 V
+  IMotor = P / EMF + IoEff
+      = 238.295 / 8.54588 + 2.53248
+      = 30.4167 A
+  VMotor = EMF + IMotor * REff
+      = 8.54588 + 30.4167 * 0.0832507
+      = 11.0781 V
+  throttle = VMotor / VBatt * 100
+      = 11.0781 / 11.1 * 100
+      = 99.8027 %
+  PShaft = numMotors * P
+      = 2 * 238.295
+      = 476.59 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.0781 * 30.4167
+      = 673.918 W
+  PBattery = PElecMotors / etaESC
+      = 673.918 / 1
+      = 673.918 W
+  IBattery = PBattery / VBatt
+      = 673.918 / 11.1
+      = 60.7133 A
+  PLossMotors = PElecMotors - PShaft
+      = 673.918 - 476.59
+      = 197.327 W
+  PLossESC = PBattery - PElecMotors
+      = 673.918 - 673.918
+      = 0 W
+  TGroundroll = TUsed / N_per_lbf
+      = 19.5381 / 4.448
+      = 4.39256 lbf
+  accel = g0 * (T / W - mu - (CD - mu * CL) * q * S / W)
+      = 32.174 * (4.39256 / 8.76257 - 0.04 - (0.0637 - 0.04 * 0.828) * 0.9379 * 6.69 / 8.76257)
+      = 14.1369 ft/s^2
+  distGroundroll = vTakeoff^2 / (2 * accel) + SR
+      = 40.1319^2 / (2 * 14.1369) + 120.396
+      = 177.359 ft
+  tGroundroll = vTakeoff / accel
+      = 40.1319 / 14.1369
+      = 2.8388 s
+  vTransition = 1.15 * vStall
+      = 1.15 * 36.4836
+      = 41.9561 ft/s
+  RTransition = vTransition^2 / (0.2 * g0)
+      = 41.9561^2 / (0.2 * 32.174)
+      = 273.562 ft
+  Note: gammaClimb = 0.338411 rad comes from the climb point worked out under Climb below
+  hTransition = R * (1 - cos(gamma))
+      = 273.562 * (1 - cos(0.338411))
+      = 15.5155 ft
+  sTransition = R * sin(gamma)
+      = 273.562 * sin(0.338411)
+      = 90.8193 ft
+  tTransition = R * gamma / vTransition
+      = 273.562 * 0.338411 / 41.9561
+      = 2.2065 s
+  distTakeoff = distGroundroll + sTransition
+      = 177.359 + 90.8193
+      = 268.178 ft
+  tTakeoff = tGroundroll + tRotation + tTransition
+      = 2.8388 + 1 + 2.2065
+      = 6.0453 s
+
+--- Climb ---
+  Note: Best climb point is searched over 20 speeds at each RPM block (v >= 1.2 vStall). Only the winning point is shown: 10298 RPM
+  v = vStall + (r - 1) / (n - 1) * (vPropMax - vStall)
+      = 36.4836 + (4 - 1) / (20 - 1) * (89.5404 - 36.4836)
+      = 44.861 ft/s
+  TPerMotor: lookup in prop table (v m/s, T N), between rows (13.6469, 9.67708) and (14.6194, 9.09592)
+  TPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.67708 + (13.673 - 13.6469) / (14.6194 - 13.6469) * (9.09592 - 9.67708)
+      = 9.66149 N
+  TA = TPerMotor * numMotors * (1 - loss)
+      = 9.66149 * 2 * (1 - 0.2)
+      = 15.4584 N
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 44.861^2
+      = 2.39176 lbf/ft^2
+  CL = W / (q * S)
+      = 8.76257 / (2.39176 * 6.69)
+      = 0.54763 
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0347 + (0.54763 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
+      = 0.0353906 
+  D = q * CD * S * N_per_lbf
+      = 2.39176 * 0.0353906 * 6.69 * 4.448
+      = 2.51882 N
+  gammaClimb = asin((TA - D) / W_SI)
+      = asin((15.4584 - 2.51882) / 38.9759)
+      = 0.338411 rad
+  alphaTrim: lookup in wing-body (CL, alpha), between rows (0.534, -2.41) and (0.609, -1.47)
+  alphaTrim = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = (-2.41) + (0.54763 - 0.534) / (0.609 - 0.534) * ((-1.47) - (-2.41))
+      = -2.23917 deg
+
+--- Climb : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 13.673       m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 15.4584 / 2 / (1 - 0.2)
+      = 9.66149 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (13.2499, 9.093) and (14.1931, 8.547)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.093 + (13.673 - 13.2499) / (14.1931 - 13.2499) * (8.547 - 9.093)
+      = 8.8481 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (13.2499, 201.994) and (14.1931, 196.283)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 201.994 + (13.673 - 13.2499) / (14.1931 - 13.2499) * (196.283 - 201.994)
+      = 199.432 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (13.6469, 9.67708) and (14.6194, 9.09592)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 9.67708 + (13.673 - 13.6469) / (14.6194 - 13.6469) * (9.09592 - 9.67708)
+      = 9.66149 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (13.6469, 221.767) and (14.6194, 215.465)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 221.767 + (13.673 - 13.6469) / (14.6194 - 13.6469) * (215.465 - 221.767)
+      = 221.598 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (8.8481, 10000) and (9.66149, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (9.66149 - 8.8481) / (9.66149 - 8.8481) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 199.432) and (10298, 221.598)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 199.432 + (10298 - 10000) / (10298 - 10000) * (221.598 - 199.432)
+      = 221.598 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 221.598 / 8.58167 + 2.53248
+      = 28.3547 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 28.3547 * 0.0832507
+      = 10.9422 V
+  throttle = VMotor / VBatt * 100
+      = 10.9422 / 11.1 * 100
+      = 98.5785 %
+  PShaft = numMotors * P
+      = 2 * 221.598
+      = 443.195 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 10.9422 * 28.3547
+      = 620.526 W
+  PBattery = PElecMotors / etaESC
+      = 620.526 / 1
+      = 620.526 W
+  IBattery = PBattery / VBatt
+      = 620.526 / 11.1
+      = 55.9033 A
+  PLossMotors = PElecMotors - PShaft
+      = 620.526 - 443.195
+      = 177.331 W
+  PLossESC = PBattery - PElecMotors
+      = 620.526 - 620.526
+      = 0 W
+  gamma = asin((TUsed - D) / W_SI)
+      = asin((15.4584 - 2.51882) / 38.9759)
+      = 0.338411 rad
+  rateOfClimb = vClimb * sin(gamma)
+      = 44.861 * sin(0.338411)
+      = 14.8933 ft/s
+  hClimb = max(hOp - hTransition, 0)
+      = max(200 - 15.5155, 0)
+      = 184.485 ft
+  tClimb = hClimb / rateOfClimb
+      = 184.485 / 14.8933
+      = 12.3871 s
+
+--- Cruise ---
+  Note: Max L/D is searched over 4001 CL values up to CLmax, the winner is CL = 0.68407
+  CDBest: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CDBest = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
+      = 0.0429048 
+  LDmax = CL / CD
+      = 0.68407 / 0.0429048
+      = 15.9439 
+  vMaxLD = sqrt(W * 2 / rho / CL / S)
+      = sqrt(8.76257 * 2 / 0.0023769 / 0.68407 / 6.69)
+      = 40.1386 ft/s
+  Note: Cruise speed used is 47.4286 ft/s (the larger of vMaxLD and minCruiseToStall x vStall, unless the prop can't hold it)
+  CLCruise = W * 2 / rho / v^2 / S
+      = 8.76257 * 2 / 0.0023769 / 47.4286^2 / 6.69
+      = 0.489941 
+  CDCruise: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
+      = 0.0327614 
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 47.4286^2
+      = 2.67339 lbf/ft^2
+  TCruise = CD * q * S
+      = 0.0327614 * 2.67339 * 6.69
+      = 0.585936 lbf
+  alphaCruise: lookup in wing-body (CL, alpha), between rows (0.459, -3.35) and (0.534, -2.41)
+  alphaCruise = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = (-3.35) + (0.489941 - 0.459) / (0.534 - 0.459) * ((-2.41) - (-3.35))
+      = -2.96221 deg
+  LDCruise = CL / CD
+      = 0.489941 / 0.0327614
+      = 14.9548 
+
+--- Cruise : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 14.4555      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 2.60625 / 2 / (1 - 0.2)
+      = 1.6289 N
+  T_RPM6000: lookup in prop table RPM6000 (v m/s, T N), between rows (14.0367, 0.895) and (14.5999, 0.667)
+  T_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.895 + (14.4555 - 14.0367) / (14.5999 - 14.0367) * (0.667 - 0.895)
+      = 0.72544 N
+  P_RPM6000: lookup in prop table RPM6000 (v m/s, P W), between rows (14.0367, 24.37) and (14.5999, 21.713)
+  P_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 24.37 + (14.4555 - 14.0367) / (14.5999 - 14.0367) * (21.713 - 24.37)
+      = 22.394 W
+  T_RPM7000: lookup in prop table RPM7000 (v m/s, T N), between rows (14.4077, 2.159) and (15.0648, 1.851)
+  T_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 2.159 + (14.4555 - 14.4077) / (15.0648 - 14.4077) * (1.851 - 2.159)
+      = 2.13657 N
+  P_RPM7000: lookup in prop table RPM7000 (v m/s, P W), between rows (14.4077, 49.315) and (15.0648, 45.624)
+  P_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 49.315 + (14.4555 - 14.4077) / (15.0648 - 14.4077) * (45.624 - 49.315)
+      = 49.0462 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (0.72544, 6000) and (2.13657, 7000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 6000 + (1.6289 - 0.72544) / (2.13657 - 0.72544) * (7000 - 6000)
+      = 6640.24 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (6000, 22.394) and (7000, 49.0462)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 22.394 + (6640.24 - 6000) / (7000 - 6000) * (49.0462 - 22.394)
+      = 39.4578 W
+  EMF = RPM / kv
+      = 6640.24 / 1200
+      = 5.53353 V
+  IMotor = P / EMF + IoEff
+      = 39.4578 / 5.53353 + 2.53248
+      = 9.66316 A
+  VMotor = EMF + IMotor * REff
+      = 5.53353 + 9.66316 * 0.0832507
+      = 6.338 V
+  throttle = VMotor / VBatt * 100
+      = 6.338 / 11.1 * 100
+      = 57.0991 %
+  PShaft = numMotors * P
+      = 2 * 39.4578
+      = 78.9157 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 6.338 * 9.66316
+      = 122.49 W
+  PBattery = PElecMotors / etaESC
+      = 122.49 / 1
+      = 122.49 W
+  IBattery = PBattery / VBatt
+      = 122.49 / 11.1
+      = 11.0351 A
+  PLossMotors = PElecMotors - PShaft
+      = 122.49 - 78.9157
+      = 43.5745 W
+  PLossESC = PBattery - PElecMotors
+      = 122.49 - 122.49
+      = 0 W
+
+--- Max speed ---
+  Note: Max speed is where thrust available at 10298 RPM drops to the drag, between two of the 20 swept speeds
+  TPerMotor_15: lookup in prop table (v m/s, T N), between rows (22.4185, 3.89963) and (23.3942, 3.20961)
+  TPerMotor_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.89963 + (23.0351 - 22.4185) / (23.3942 - 22.4185) * (3.20961 - 3.89963)
+      = 3.46358 N
+  TA_15 = T * numMotors * (1 - loss)
+      = 3.46358 * 2 * (1 - 0.2)
+      = 5.54172 N
+  q_15 = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 75.5781^2
+      = 6.78849 lbf/ft^2
+  CL_15 = W / (q * S)
+      = 8.76257 / (6.78849 * 6.69)
+      = 0.192945 
+  CD_15: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_15 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0237 + (0.192945 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
+      = 0.0242347 
+  D_15 = q * CD * S * N_per_lbf
+      = 6.78849 * 0.0242347 * 6.69 * 4.448
+      = 4.89555 N
+  TNet_15 = TA - D
+      = 5.54172 - 4.89555
+      = 0.646168 N
+  TPerMotor_16: lookup in prop table (v m/s, T N), between rows (23.3942, 3.20961) and (24.3667, 2.5183)
+  TPerMotor_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.20961 + (23.8862 - 23.3942) / (24.3667 - 23.3942) * (2.5183 - 3.20961)
+      = 2.85988 N
+  TA_16 = T * numMotors * (1 - loss)
+      = 2.85988 * 2 * (1 - 0.2)
+      = 4.5758 N
+  q_16 = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 78.3706^2
+      = 7.2994 lbf/ft^2
+  CL_16 = W / (q * S)
+      = 8.76257 / (7.2994 * 6.69)
+      = 0.17944 
+  CD_16: lookup in wing-body (CL, CD), between rows (0.156, 0.0237) and (0.232, 0.0248)
+  CD_16 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0237 + (0.17944 - 0.156) / (0.232 - 0.156) * (0.0248 - 0.0237)
+      = 0.0240393 
+  D_16 = q * CD * S * N_per_lbf
+      = 7.2994 * 0.0240393 * 6.69 * 4.448
+      = 5.22154 N
+  TNet_16 = TA - D
+      = 4.5758 - 5.22154
+      = -0.645739 N
+  vMax = v1 + n1 / (n1 - n2) * (v2 - v1)
+      = 75.5781 + 0.646168 / (0.646168 - (-0.645739)) * (78.3706 - 75.5781)
+      = 76.9748 ft/s
+  Note: TMax is the thrust available at vMax (equal to the drag there), not the most thrust the system can make
+  TMax: lookup in the swept (v ft/s, TA N) points, between rows (75.5781, 5.54172) and (78.3706, 4.5758)
+  TMax = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 5.54172 + (76.9748 - 75.5781) / (78.3706 - 75.5781) * (4.5758 - 5.54172)
+      = 5.0586 N
+
+--- Max speed : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 23.4608      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 5.0586 / 2 / (1 - 0.2)
+      = 3.16163 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (22.7135, 3.018) and (23.6567, 2.369)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.018 + (23.4608 - 22.7135) / (23.6567 - 22.7135) * (2.369 - 3.018)
+      = 2.5038 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (22.7135, 112.386) and (23.6567, 99.737)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 112.386 + (23.4608 - 22.7135) / (23.6567 - 22.7135) * (99.737 - 112.386)
+      = 102.364 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (23.3942, 3.20961) and (24.3667, 2.5183)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.20961 + (23.4608 - 23.3942) / (24.3667 - 23.3942) * (2.5183 - 3.20961)
+      = 3.16228 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (23.3942, 122.877) and (24.3667, 108.917)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 122.877 + (23.4608 - 23.3942) / (24.3667 - 23.3942) * (108.917 - 122.877)
+      = 121.921 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (2.5038, 10000) and (3.16228, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (3.16163 - 2.5038) / (3.16228 - 2.5038) * (10298 - 10000)
+      = 10297.7 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 102.364) and (10298, 121.921)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 102.364 + (10297.7 - 10000) / (10298 - 10000) * (121.921 - 102.364)
+      = 121.902 W
+  EMF = RPM / kv
+      = 10297.7 / 1200
+      = 8.58142 V
+  IMotor = P / EMF + IoEff
+      = 121.902 / 8.58142 + 2.53248
+      = 16.7378 A
+  VMotor = EMF + IMotor * REff
+      = 8.58142 + 16.7378 * 0.0832507
+      = 9.97486 V
+  throttle = VMotor / VBatt * 100
+      = 9.97486 / 11.1 * 100
+      = 89.8636 %
+  PShaft = numMotors * P
+      = 2 * 121.902
+      = 243.804 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 9.97486 * 16.7378
+      = 333.914 W
+  PBattery = PElecMotors / etaESC
+      = 333.914 / 1
+      = 333.914 W
+  IBattery = PBattery / VBatt
+      = 333.914 / 11.1
+      = 30.0824 A
+  PLossMotors = PElecMotors - PShaft
+      = 333.914 - 243.804
+      = 90.1106 W
+  PLossESC = PBattery - PElecMotors
+      = 333.914 - 333.914
+      = 0 W
+
+--- Level turn ---
+  WS = W / S
+      = 8.76257 / 6.69
+      = 1.3098 lbf/ft^2
+  vCorner = sqrt(2 * nMax * WS / (rho * CLmax))
+      = sqrt(2 * 3 * 1.3098 / (0.0023769 * 0.828))
+      = 63.1914 ft/s
+  turnRate = g0 * sqrt(nMax^2 - 1) / vCorner * 180 / pi
+      = 32.174 * sqrt(3^2 - 1) / 63.1914 * 180 / pi
+      = 82.5116 deg/s
+  radius = vCorner^2 / (g0 * sqrt(nMax^2 - 1))
+      = 63.1914^2 / (32.174 * sqrt(3^2 - 1))
+      = 43.8799 ft
+  Note: Best sustained turn is searched over 100 speeds and 200 load factors, only the winner is shown
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 63.0687^2
+      = 4.72725 lbf/ft^2
+  TA: lookup in the swept (v ft/s, TA lbf) points, between rows (61.6158, 2.30931) and (64.4082, 2.1015)
+  TA = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 2.30931 + (63.0687 - 61.6158) / (64.4082 - 61.6158) * (2.1015 - 2.30931)
+      = 2.20118 lbf
+  CL = n * W / (q * S)
+      = 2.98836 * 8.76257 / (4.72725 * 6.69)
+      = 0.828 
+  CD: lookup in wing-body (CL, CD), between rows (0.806, 0.0552) and (0.828, 0.0637)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0552 + (0.828 - 0.806) / (0.828 - 0.806) * (0.0637 - 0.0552)
+      = 0.0637 
+  D = CD * q * S
+      = 0.0637 * 4.72725 * 6.69
+      = 2.01453 lbf
+  turnRate = g0 * sqrt(n^2 - 1) / v * 180 / pi
+      = 32.174 * sqrt(2.98836^2 - 1) / 63.0687 * 180 / pi
+      = 82.3112 deg/s
+
+--- Turning mode ---
+  n = 1 / cos(bank * pi / 180)
+      = 1 / cos(45 * pi / 180)
+      = 1.41421 
+  v = max(vCruise, 1.2 * vStall * sqrt(n))
+      = max(47.4286, 1.2 * 36.4836 * sqrt(1.41421))
+      = 52.0638 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 52.0638^2
+      = 3.22146 lbf/ft^2
+  CL = n * W / (q * S)
+      = 1.41421 * 8.76257 / (3.22146 * 6.69)
+      = 0.575 
+  CD: lookup in wing-body (CL, CD), between rows (0.534, 0.0347) and (0.609, 0.0385)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0347 + (0.575 - 0.534) / (0.609 - 0.534) * (0.0385 - 0.0347)
+      = 0.0367773 
+  T = CD * q * S
+      = 0.0367773 * 3.22146 * 6.69
+      = 0.792609 lbf
+  turnRate = g0 * sqrt(n^2 - 1) / v * 180 / pi
+      = 32.174 * sqrt(1.41421^2 - 1) / 52.0638 * 180 / pi
+      = 35.4072 deg/s
+  radius = v^2 / (g0 * sqrt(n^2 - 1))
+      = 52.0638^2 / (32.174 * sqrt(1.41421^2 - 1))
+      = 84.2494 ft
+
+--- Turning : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 15.8683      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 3.52553 / 2 / (1 - 0.2)
+      = 2.20345 N
+  T_RPM7000: lookup in prop table RPM7000 (v m/s, T N), between rows (15.7175, 1.541) and (16.3746, 1.23)
+  T_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 1.541 + (15.8683 - 15.7175) / (16.3746 - 15.7175) * (1.23 - 1.541)
+      = 1.46963 N
+  P_RPM7000: lookup in prop table RPM7000 (v m/s, P W), between rows (15.7175, 41.727) and (16.3746, 37.635)
+  P_RPM7000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 41.727 + (15.8683 - 15.7175) / (16.3746 - 15.7175) * (37.635 - 41.727)
+      = 40.788 W
+  T_RPM8000: lookup in prop table RPM8000 (v m/s, T N), between rows (15.7354, 3.224) and (16.4819, 2.824)
+  T_RPM8000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 3.224 + (15.8683 - 15.7354) / (16.4819 - 15.7354) * (2.824 - 3.224)
+      = 3.15278 N
+  P_RPM8000: lookup in prop table RPM8000 (v m/s, P W), between rows (15.7354, 77.64) and (16.4819, 72.382)
+  P_RPM8000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 77.64 + (15.8683 - 15.7354) / (16.4819 - 15.7354) * (72.382 - 77.64)
+      = 76.7039 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (1.46963, 7000) and (3.15278, 8000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 7000 + (2.20345 - 1.46963) / (3.15278 - 1.46963) * (8000 - 7000)
+      = 7435.98 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (7000, 40.788) and (8000, 76.7039)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 40.788 + (7435.98 - 7000) / (8000 - 7000) * (76.7039 - 40.788)
+      = 56.4466 W
+  EMF = RPM / kv
+      = 7435.98 / 1200
+      = 6.19665 V
+  IMotor = P / EMF + IoEff
+      = 56.4466 / 6.19665 + 2.53248
+      = 11.6417 A
+  VMotor = EMF + IMotor * REff
+      = 6.19665 + 11.6417 * 0.0832507
+      = 7.16583 V
+  throttle = VMotor / VBatt * 100
+      = 7.16583 / 11.1 * 100
+      = 64.557 %
+  PShaft = numMotors * P
+      = 2 * 56.4466
+      = 112.893 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 7.16583 * 11.6417
+      = 166.845 W
+  PBattery = PElecMotors / etaESC
+      = 166.845 / 1
+      = 166.845 W
+  IBattery = PBattery / VBatt
+      = 166.845 / 11.1
+      = 15.0311 A
+  PLossMotors = PElecMotors - PShaft
+      = 166.845 - 112.893
+      = 53.9516 W
+  PLossESC = PBattery - PElecMotors
+      = 166.845 - 166.845
+      = 0 W
+
+--- Descent ---
+  vDescent = ratio * vStall
+      = 1.4 * 36.4836
+      = 51.077 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 51.077^2
+      = 3.1005 lbf/ft^2
+  CL = W / (q * S)
+      = 8.76257 / (3.1005 * 6.69)
+      = 0.422449 
+  CD: lookup in wing-body (CL, CD), between rows (0.383, 0.0287) and (0.459, 0.0314)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0287 + (0.422449 - 0.383) / (0.459 - 0.383) * (0.0314 - 0.0287)
+      = 0.0301015 
+  D = CD * q * S
+      = 0.0301015 * 3.1005 * 6.69
+      = 0.624375 lbf
+  TReq = D - W * sin(angle * pi / 180)
+      = 0.624375 - 8.76257 * sin(5 * pi / 180)
+      = -0.139334 lbf
+  Note: Thrust would be negative, so it glides with motors off
+  gamma = asin(D / W)
+      = asin(0.624375 / 8.76257)
+      = 0.0713151 rad
+  sinkRate = vDescent * sin(gamma)
+      = 51.077 * sin(0.0713151)
+      = 3.63948 ft/s
+  hDescent = max(hOp - hObstacle, 0)
+      = max(200 - 20, 0)
+      = 180 ft
+  distDescent = h / tan(gamma)
+      = 180 / tan(0.0713151)
+      = 2519.73 ft
+  tDescent = h / sinkRate
+      = 180 / 3.63948
+      = 49.4577 s
+
+--- Landing ---
+  vApproach = ratio * vStall
+      = 1.3 * 36.4836
+      = 47.4286 ft/s
+  vFlare = ratio * vStall
+      = 1.23 * 36.4836
+      = 44.8748 ft/s
+  vTouchdown = ratio * vStall
+      = 1.15 * 36.4836
+      = 41.9561 ft/s
+  q = 0.5 * rho * v^2
+      = 0.5 * 0.0023769 * 47.4286^2
+      = 2.67339 lbf/ft^2
+  CL = W / (q * S)
+      = 8.76257 / (2.67339 * 6.69)
+      = 0.489941 
+  CDClean: lookup in wing-body (CL, CD), between rows (0.459, 0.0314) and (0.534, 0.0347)
+  CDClean = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0314 + (0.489941 - 0.459) / (0.534 - 0.459) * (0.0347 - 0.0314)
+      = 0.0327614 
+  CD = CDClean + paddles * dCD
+      = 0.0327614 + 0 * 0.044843
+      = 0.0327614 
+  D = CD * q * S
+      = 0.0327614 * 2.67339 * 6.69
+      = 0.585936 lbf
+  TReq = D - W * sin(angle * pi / 180)
+      = 0.585936 - 8.76257 * sin(3 * pi / 180)
+      = 0.127339 lbf
+
+--- Approach : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 14.4555      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 0.566403 / 2 / (1 - 0.2)
+      = 0.354002 N
+  Note: The 5000 RPM block makes no thrust at this speed, so a 0 N point is interpolated between it and the 6000 RPM block
+  frac = (v - v0Lo) / (v0Hi - v0Lo)
+      = (14.4555 - 13.5405) / (15.7219 - 13.5405)
+      = 0.419476 
+  RPM_0N = RPMLo + frac * (RPMHi - RPMLo)
+      = 5000 + 0.419476 * (6000 - 5000)
+      = 5419.48 RPM
+  P_0N = PLo + frac * (PHi - PLo)
+      = 8.354 + 0.419476 * (16.112 - 8.354)
+      = 11.6083 W
+  T_RPM6000: lookup in prop table RPM6000 (v m/s, T N), between rows (14.0367, 0.895) and (14.5999, 0.667)
+  T_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.895 + (14.4555 - 14.0367) / (14.5999 - 14.0367) * (0.667 - 0.895)
+      = 0.72544 N
+  P_RPM6000: lookup in prop table RPM6000 (v m/s, P W), between rows (14.0367, 24.37) and (14.5999, 21.713)
+  P_RPM6000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 24.37 + (14.4555 - 14.0367) / (14.5999 - 14.0367) * (21.713 - 24.37)
+      = 22.394 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (0, 5419.48) and (0.72544, 6000)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 5419.48 + (0.354002 - 0) / (0.72544 - 0) * (6000 - 5419.48)
+      = 5702.76 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (5419.48, 11.6083) and (6000, 22.394)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 11.6083 + (5702.76 - 5419.48) / (6000 - 5419.48) * (22.394 - 11.6083)
+      = 16.8715 W
+  EMF = RPM / kv
+      = 5702.76 / 1200
+      = 4.7523 V
+  IMotor = P / EMF + IoEff
+      = 16.8715 / 4.7523 + 2.53248
+      = 6.08266 A
+  VMotor = EMF + IMotor * REff
+      = 4.7523 + 6.08266 * 0.0832507
+      = 5.25869 V
+  throttle = VMotor / VBatt * 100
+      = 5.25869 / 11.1 * 100
+      = 47.3756 %
+  PShaft = numMotors * P
+      = 2 * 16.8715
+      = 33.7431 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 5.25869 * 6.08266
+      = 63.9736 W
+  PBattery = PElecMotors / etaESC
+      = 63.9736 / 1
+      = 63.9736 W
+  IBattery = PBattery / VBatt
+      = 63.9736 / 11.1
+      = 5.76339 A
+  PLossMotors = PElecMotors - PShaft
+      = 63.9736 - 33.7431
+      = 30.2306 W
+  PLossESC = PBattery - PElecMotors
+      = 63.9736 - 63.9736
+      = 0 W
+  RFlare = vFlare^2 / (0.2 * g0)
+      = 44.8748^2 / (0.2 * 32.174)
+      = 312.946 ft
+  hFlare = R * (1 - cos(gammaA))
+      = 312.946 * (1 - cos(0.0523599))
+      = 0.428882 ft
+  distFlare = R * sin(gammaA)
+      = 312.946 * sin(0.0523599)
+      = 16.3783 ft
+  tFlare = R * gammaA / vFlare
+      = 312.946 * 0.0523599 / 44.8748
+      = 0.365145 s
+  hApproach = max(hObstacle - hFlare, 0)
+      = max(20 - 0.428882, 0)
+      = 19.5711 ft
+  distApproach = h / tan(gammaA)
+      = 19.5711 / tan(0.0523599)
+      = 373.439 ft
+  tApproach = h / (vApproach * sin(gammaA))
+      = 19.5711 / (47.4286 * sin(0.0523599))
+      = 7.88451 s
+  distFreeRoll = vTouchdown * tFreeRoll
+      = 41.9561 * 1
+      = 41.9561 ft
+  CLRoll = CLGround + paddles * dCL
+      = 0.3 + 0 * 0
+      = 0.3 
+  CDGround: lookup in wing-body (CL, CD), between rows (0.232, 0.0248) and (0.307, 0.0264)
+  CDGround = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0248 + (0.3 - 0.232) / (0.307 - 0.232) * (0.0264 - 0.0248)
+      = 0.0262507 
+  CDRoll = CDGround + paddles * dCD
+      = 0.0262507 + 0 * 0.044843
+      = 0.0262507 
+  KT = -(mu + TReverse / W)
+      = -(0.04 + 0 / 8.76257)
+      = -0.04 
+  KA = rho / (2 * WS) * (mu * CL - CD)
+      = 0.0023769 / (2 * 1.3098) * (0.04 * 0.3 - 0.0262507)
+      = -1.29304e-05 s^2/ft^2
+  distBrake = log(KT / (KT + KA * v^2)) / (2 * g0 * KA)
+      = log((-0.04) / ((-0.04) + (-1.29304e-05) * 41.9561^2)) / (2 * 32.174 * (-1.29304e-05))
+      = 541.393 ft
+  tBrake = atan(v * sqrt(KA / KT)) / (g0 * sqrt(KT * KA))
+      = atan(41.9561 * sqrt((-1.29304e-05) / (-0.04))) / (32.174 * sqrt((-0.04) * (-1.29304e-05)))
+      = 27.9305 s
+  distLanding = distApproach + distFlare + distFreeRoll + distBrake
+      = 373.439 + 16.3783 + 41.9561 + 541.393
+      = 973.167 ft
+  tLanding = tApproach + tFlare + tFreeRoll + tBrake
+      = 7.88451 + 0.365145 + 1 + 27.9305
+      = 37.1801 s
+  PAvgLanding = PApp * (tApproach + tFlare) / tLanding + PRev * tBrake / tLanding
+      = 63.9736 * (7.88451 + 0.365145) / 37.1801 + 0 * 27.9305 / 37.1801
+      = 14.1947 W
+
+========================================================================
+CONTROL SYSTEM POWER
+========================================================================
+  PReceiver = I * VBEC
+      = 0.1 * 6
+      = 0.6 W
+
+--- Servo MG996R (entry 1) ---
+  IStall                 = 2.5          A          (config, at VServos)
+  INoLoad                = 0.17         A          (config, at VServos)
+  duty                   = 0.05                    (fraction of time under load)
+  count                  = 6                       (how many)
+  PServo = V * ((1 - duty) * INoLoad + duty * IStall)
+      = 6 * ((1 - 0.05) * 0.17 + 0.05 * 2.5)
+      = 1.719 W
+  PGroup = count * PServo
+      = 6 * 1.719
+      = 10.314 W
+
+--- Servo HS55 (entry 2) ---
+  IStall                 = 0.45         A          (config, at VServos)
+  INoLoad                = 0.15         A          (config, at VServos)
+  duty                   = 0.02                    (fraction of time under load)
+  count                  = 6                       (how many)
+  PServo = V * ((1 - duty) * INoLoad + duty * IStall)
+      = 6 * ((1 - 0.02) * 0.15 + 0.02 * 0.45)
+      = 0.936 W
+  PGroup = count * PServo
+      = 6 * 0.936
+      = 5.616 W
+
+--- Servo HS55 (entry 3) ---
+  IStall                 = 0.45         A          (config, at VServos)
+  INoLoad                = 0.15         A          (config, at VServos)
+  duty                   = 0.01                    (fraction of time under load)
+  count                  = 1                       (how many)
+  PServo = V * ((1 - duty) * INoLoad + duty * IStall)
+      = 6 * ((1 - 0.01) * 0.15 + 0.01 * 0.45)
+      = 0.918 W
+  PGroup = count * PServo
+      = 1 * 0.918
+      = 0.918 W
+
+--- Servo HS55 (entry 4) ---
+  IStall                 = 0.45         A          (config, at VServos)
+  INoLoad                = 0.15         A          (config, at VServos)
+  duty                   = 0.01                    (fraction of time under load)
+  count                  = 1                       (how many)
+  PServo = V * ((1 - duty) * INoLoad + duty * IStall)
+      = 6 * ((1 - 0.01) * 0.15 + 0.01 * 0.45)
+      = 0.918 W
+  PGroup = count * PServo
+      = 1 * 0.918
+      = 0.918 W
+
+--- Servo HS55 (entry 5) ---
+  IStall                 = 0.45         A          (config, at VServos)
+  INoLoad                = 0.15         A          (config, at VServos)
+  duty                   = 0.01                    (fraction of time under load)
+  count                  = 3                       (how many)
+  PServo = V * ((1 - duty) * INoLoad + duty * IStall)
+      = 6 * ((1 - 0.01) * 0.15 + 0.01 * 0.45)
+      = 0.918 W
+  PGroup = count * PServo
+      = 3 * 0.918
+      = 2.754 W
+  PServosTotal = sumOfGroups
+      = 20.52
+      = 20.52 W
+  PControls = (PReceiver + PServosTotal) / etaBEC
+      = (0.6 + 20.52) / 0.85
+      = 24.8471 W
+
+========================================================================
+ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload
+========================================================================
+
+--- Propulsion energy by mode ---
+  E_Takeoff = P * t / 3600
+      = 672.232 * 6.25408 / 3600
+      = 1.16783 Wh
+  E_Climb = P * t / 3600
+      = 614.267 * 13.5552 / 3600
+      = 2.31293 Wh
+  E_Cruise = P * t / 3600
+      = 131.982 * 567 / 3600
+      = 20.7872 Wh
+  E_Maxspeed = P * t / 3600
+      = 334.869 * 120 / 3600
+      = 11.1623 Wh
+  E_Turning = P * t / 3600
+      = 180.921 * 60 / 3600
+      = 3.01535 Wh
+  E_Descent = P * t / 3600
+      = 0 * 47.8627 / 3600
+      = 0 Wh
+  E_Landing = P * t / 3600
+      = 14.2683 * 37.8574 / 3600
+      = 0.150045 Wh
+  tCalc = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 6.25408 + 13.5552 + 567 + 120 + 60 + 47.8627 + 37.8574
+      = 852.529 s
+  EProp = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 1.16783 + 2.31293 + 20.7872 + 11.1623 + 3.01535 + 0 + 0.150045
+      = 38.5956 Wh
+
+--- Mission totals and battery ---
+  EControls = PControls * tCalc / 3600
+      = 24.8471 * 852.529 / 3600
+      = 5.88412 Wh
+  ETotal = EProp + EControls
+      = 38.5956 + 5.88412
+      = 44.4798 Wh
+  PAvgTotal = ETotal / tCalc * 3600
+      = 44.4798 / 852.529 * 3600
+      = 187.826 W
+  batteryEnergy = capacity / 1000 * V_pack
+      = 6000 / 1000 * 11.1
+      = 66.6 Wh
+  ERequired = DF * ETotal
+      = 1.05 * 44.4798
+      = 46.7037 Wh
+  capacityRequired = ERequired / V_pack * 1000
+      = 46.7037 / 11.1 * 1000
+      = 4207.54 mAh
+  IMaxContinuous = CRate * capacity / 1000
+      = 80 * 6000 / 1000
+      = 480 A
+  PPeakTotal = PPeakMode + PControls
+      = 672.232 + 24.8471
+      = 697.079 W
+  IPeakTotal = PPeakTotal / V_pack
+      = 697.079 / 11.1
+      = 62.7999 A
+
+========================================================================
+ENERGY AND BATTERY: wingBody lift, wingBody drag | No payload
+========================================================================
+
+--- Propulsion energy by mode ---
+  E_Takeoff = P * t / 3600
+      = 673.918 * 6.0453 / 3600
+      = 1.13168 Wh
+  E_Climb = P * t / 3600
+      = 620.526 * 12.3871 / 3600
+      = 2.13514 Wh
+  E_Cruise = P * t / 3600
+      = 122.49 * 567 / 3600
+      = 19.2922 Wh
+  E_Maxspeed = P * t / 3600
+      = 333.914 * 120 / 3600
+      = 11.1305 Wh
+  E_Turning = P * t / 3600
+      = 166.845 * 60 / 3600
+      = 2.78075 Wh
+  E_Descent = P * t / 3600
+      = 0 * 49.4577 / 3600
+      = 0 Wh
+  E_Landing = P * t / 3600
+      = 14.1947 * 37.1801 / 3600
+      = 0.1466 Wh
+  tCalc = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 6.0453 + 12.3871 + 567 + 120 + 60 + 49.4577 + 37.1801
+      = 852.07 s
+  EProp = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 1.13168 + 2.13514 + 19.2922 + 11.1305 + 2.78075 + 0 + 0.1466
+      = 36.6168 Wh
+
+--- Mission totals and battery ---
+  EControls = PControls * tCalc / 3600
+      = 24.8471 * 852.07 / 3600
+      = 5.88095 Wh
+  ETotal = EProp + EControls
+      = 36.6168 + 5.88095
+      = 42.4978 Wh
+  PAvgTotal = ETotal / tCalc * 3600
+      = 42.4978 / 852.07 * 3600
+      = 179.553 W
+  batteryEnergy = capacity / 1000 * V_pack
+      = 6000 / 1000 * 11.1
+      = 66.6 Wh
+  ERequired = DF * ETotal
+      = 1.05 * 42.4978
+      = 44.6227 Wh
+  capacityRequired = ERequired / V_pack * 1000
+      = 44.6227 / 11.1 * 1000
+      = 4020.06 mAh
+  IMaxContinuous = CRate * capacity / 1000
+      = 80 * 6000 / 1000
+      = 480 A
+  PPeakTotal = PPeakMode + PControls
+      = 673.918 + 24.8471
+      = 698.765 W
+  IPeakTotal = PPeakTotal / V_pack
+      = 698.765 / 11.1
+      = 62.9518 A
+
+========================================================================
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | Payload
+========================================================================
+
+--- Best glide ---
+  Note: Searched over 4001 CL values, the winner is CL = 0.68407
+  CD: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
+      = 0.0429048 
+  gamma = atan(CD / CL)
+      = atan(0.0429048 / 0.68407)
+      = 0.0626378 rad
+  v = sqrt(2 * W * cos(gamma) / (rho * S * CL))
+      = sqrt(2 * 9.35632 * cos(0.0626378) / (0.0023769 * 6.69 * 0.68407))
+      = 41.4355 ft/s
+  sinkRate = v * sin(gamma)
+      = 41.4355 * sin(0.0626378)
+      = 2.59373 ft/s
+  glideRatio = CL / CD
+      = 0.68407 / 0.0429048
+      = 15.9439 
+
+--- Min sink ---
+  Note: Searched over 4001 CL values, the winner is CL = 0.757007
+  CD: lookup in wing-body (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0479 + (0.757007 - 0.757) / (0.806 - 0.757) * (0.0552 - 0.0479)
+      = 0.0479011 
+  gamma = atan(CD / CL)
+      = atan(0.0479011 / 0.757007)
+      = 0.0631927 rad
+  v = sqrt(2 * W * cos(gamma) / (rho * S * CL))
+      = sqrt(2 * 9.35632 * cos(0.0631927) / (0.0023769 * 6.69 * 0.757007))
+      = 39.3881 ft/s
+  sinkRate = v * sin(gamma)
+      = 39.3881 * sin(0.0631927)
+      = 2.48738 ft/s
+  glideRatio = CL / CD
+      = 0.757007 / 0.0479011
+      = 15.8035 
+
+--- Max thrust, static : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 0            m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 24.6879 / 2 / (1 - 0.2)
+      = 15.43 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (0, 14.499) and (0.947698, 14.243)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 14.499 + (0 - 0) / (0.947698 - 0) * (14.243 - 14.499)
+      = 14.499 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (0, 216.588) and (0.947698, 218.334)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 216.588 + (0 - 0) / (0.947698 - 0) * (218.334 - 216.588)
+      = 216.588 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (0, 15.43) and (0.975673, 15.1576)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 15.43 + (0 - 0) / (0.975673 - 0) * (15.1576 - 15.43)
+      = 15.43 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (0, 237.863) and (0.975673, 239.79)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 237.863 + (0 - 0) / (0.975673 - 0) * (239.79 - 237.863)
+      = 237.863 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (14.499, 10000) and (15.43, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (15.43 - 14.499) / (15.43 - 14.499) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 216.588) and (10298, 237.863)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 216.588 + (10298 - 10000) / (10298 - 10000) * (237.863 - 216.588)
+      = 237.863 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 237.863 / 8.58167 + 2.53248
+      = 30.25 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 30.25 * 0.0832507
+      = 11.1 V
+  throttle = VMotor / VBatt * 100
+      = 11.1 / 11.1 * 100
+      = 100 %
+  PShaft = numMotors * P
+      = 2 * 237.863
+      = 475.725 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.1 * 30.25
+      = 671.55 W
+  PBattery = PElecMotors / etaESC
+      = 671.55 / 1
+      = 671.55 W
+  IBattery = PBattery / VBatt
+      = 671.55 / 11.1
+      = 60.5 A
+  PLossMotors = PElecMotors - PShaft
+      = 671.55 - 475.725
+      = 195.825 W
+  PLossESC = PBattery - PElecMotors
+      = 671.55 - 671.55
+      = 0 W
+
+--- Max thrust, at stall speed : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 11.4902      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 17.4075 / 2 / (1 - 0.2)
+      = 10.8797 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (11.3545, 10.121) and (12.3022, 9.618)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10.121 + (11.4902 - 11.3545) / (12.3022 - 11.3545) * (9.618 - 10.121)
+      = 10.049 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (11.3545, 211.126) and (12.3022, 206.939)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 211.126 + (11.4902 - 11.3545) / (12.3022 - 11.3545) * (206.939 - 211.126)
+      = 210.526 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (10.723, 11.2838) and (11.6955, 10.7715)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 11.2838 + (11.4902 - 10.723) / (11.6955 - 10.723) * (10.7715 - 11.2838)
+      = 10.8797 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (10.723, 235.67) and (11.6955, 231.842)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 235.67 + (11.4902 - 10.723) / (11.6955 - 10.723) * (231.842 - 235.67)
+      = 232.65 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (10.049, 10000) and (10.8797, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (10.8797 - 10.049) / (10.8797 - 10.049) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 210.526) and (10298, 232.65)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 210.526 + (10298 - 10000) / (10298 - 10000) * (232.65 - 210.526)
+      = 232.65 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 232.65 / 8.58167 + 2.53248
+      = 29.6427 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 29.6427 * 0.0832507
+      = 11.0494 V
+  throttle = VMotor / VBatt * 100
+      = 11.0494 / 11.1 * 100
+      = 99.5445 %
+  PShaft = numMotors * P
+      = 2 * 232.65
+      = 465.301 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.0494 * 29.6427
+      = 655.069 W
+  PBattery = PElecMotors / etaESC
+      = 655.069 / 1
+      = 655.069 W
+  IBattery = PBattery / VBatt
+      = 655.069 / 11.1
+      = 59.0153 A
+  PLossMotors = PElecMotors - PShaft
+      = 655.069 - 465.301
+      = 189.768 W
+  PLossESC = PBattery - PElecMotors
+      = 655.069 - 655.069
+      = 0 W
+
+========================================================================
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | No payload
+========================================================================
+
+--- Best glide ---
+  Note: Searched over 4001 CL values, the winner is CL = 0.68407
+  CD: lookup in wing-body (CL, CD), between rows (0.684, 0.0429) and (0.757, 0.0479)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0429 + (0.68407 - 0.684) / (0.757 - 0.684) * (0.0479 - 0.0429)
+      = 0.0429048 
+  gamma = atan(CD / CL)
+      = atan(0.0429048 / 0.68407)
+      = 0.0626378 rad
+  v = sqrt(2 * W * cos(gamma) / (rho * S * CL))
+      = sqrt(2 * 8.76257 * cos(0.0626378) / (0.0023769 * 6.69 * 0.68407))
+      = 40.0992 ft/s
+  sinkRate = v * sin(gamma)
+      = 40.0992 * sin(0.0626378)
+      = 2.51009 ft/s
+  glideRatio = CL / CD
+      = 0.68407 / 0.0429048
+      = 15.9439 
+
+--- Min sink ---
+  Note: Searched over 4001 CL values, the winner is CL = 0.757007
+  CD: lookup in wing-body (CL, CD), between rows (0.757, 0.0479) and (0.806, 0.0552)
+  CD = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 0.0479 + (0.757007 - 0.757) / (0.806 - 0.757) * (0.0552 - 0.0479)
+      = 0.0479011 
+  gamma = atan(CD / CL)
+      = atan(0.0479011 / 0.757007)
+      = 0.0631927 rad
+  v = sqrt(2 * W * cos(gamma) / (rho * S * CL))
+      = sqrt(2 * 8.76257 * cos(0.0631927) / (0.0023769 * 6.69 * 0.757007))
+      = 38.1179 ft/s
+  sinkRate = v * sin(gamma)
+      = 38.1179 * sin(0.0631927)
+      = 2.40717 ft/s
+  glideRatio = CL / CD
+      = 0.757007 / 0.0479011
+      = 15.8035 
+
+--- Max thrust, static : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 0            m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 24.6879 / 2 / (1 - 0.2)
+      = 15.43 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (0, 14.499) and (0.947698, 14.243)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 14.499 + (0 - 0) / (0.947698 - 0) * (14.243 - 14.499)
+      = 14.499 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (0, 216.588) and (0.947698, 218.334)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 216.588 + (0 - 0) / (0.947698 - 0) * (218.334 - 216.588)
+      = 216.588 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (0, 15.43) and (0.975673, 15.1576)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 15.43 + (0 - 0) / (0.975673 - 0) * (15.1576 - 15.43)
+      = 15.43 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (0, 237.863) and (0.975673, 239.79)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 237.863 + (0 - 0) / (0.975673 - 0) * (239.79 - 237.863)
+      = 237.863 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (14.499, 10000) and (15.43, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (15.43 - 14.499) / (15.43 - 14.499) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 216.588) and (10298, 237.863)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 216.588 + (10298 - 10000) / (10298 - 10000) * (237.863 - 216.588)
+      = 237.863 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 237.863 / 8.58167 + 2.53248
+      = 30.25 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 30.25 * 0.0832507
+      = 11.1 V
+  throttle = VMotor / VBatt * 100
+      = 11.1 / 11.1 * 100
+      = 100 %
+  PShaft = numMotors * P
+      = 2 * 237.863
+      = 475.725 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.1 * 30.25
+      = 671.55 W
+  PBattery = PElecMotors / etaESC
+      = 671.55 / 1
+      = 671.55 W
+  IBattery = PBattery / VBatt
+      = 671.55 / 11.1
+      = 60.5 A
+  PLossMotors = PElecMotors - PShaft
+      = 671.55 - 475.725
+      = 195.825 W
+  PLossESC = PBattery - PElecMotors
+      = 671.55 - 671.55
+      = 0 W
+
+--- Max thrust, at stall speed : propulsion power state ---
+  Note: Calibrated powertrain: REff and IoEff cover ESC, motor and wiring together, so etaESC = 1
+  v                      = 11.1196      m/s        (airspeed for this state)
+  TPerMotor = T / numMotors / (1 - loss)
+      = 17.7198 / 2 / (1 - 0.2)
+      = 11.0749 N
+  T_RPM10000: lookup in prop table RPM10000 (v m/s, T N), between rows (10.4113, 10.602) and (11.3545, 10.121)
+  T_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10.602 + (11.1196 - 10.4113) / (11.3545 - 10.4113) * (10.121 - 10.602)
+      = 10.2408 N
+  P_RPM10000: lookup in prop table RPM10000 (v m/s, P W), between rows (10.4113, 214.595) and (11.3545, 211.126)
+  P_RPM10000 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 214.595 + (11.1196 - 10.4113) / (11.3545 - 10.4113) * (211.126 - 214.595)
+      = 211.99 W
+  T_RPM10298: lookup in prop table RPM10298 (v m/s, T N), between rows (10.723, 11.2838) and (11.6955, 10.7715)
+  T_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 11.2838 + (11.1196 - 10.723) / (11.6955 - 10.723) * (10.7715 - 11.2838)
+      = 11.0749 N
+  P_RPM10298: lookup in prop table RPM10298 (v m/s, P W), between rows (10.723, 235.67) and (11.6955, 231.842)
+  P_RPM10298 = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 235.67 + (11.1196 - 10.723) / (11.6955 - 10.723) * (231.842 - 235.67)
+      = 234.109 W
+  RPM: lookup in the (T per motor, RPM) points above, between rows (10.2408, 10000) and (11.0749, 10298)
+  RPM = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 10000 + (11.0749 - 10.2408) / (11.0749 - 10.2408) * (10298 - 10000)
+      = 10298 RPM
+  PShaftPerMotor: lookup in the (RPM, P per motor) points above, between rows (10000, 211.99) and (10298, 234.109)
+  PShaftPerMotor = y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+      = 211.99 + (10298 - 10000) / (10298 - 10000) * (234.109 - 211.99)
+      = 234.109 W
+  EMF = RPM / kv
+      = 10298 / 1200
+      = 8.58167 V
+  IMotor = P / EMF + IoEff
+      = 234.109 / 8.58167 + 2.53248
+      = 29.8126 A
+  VMotor = EMF + IMotor * REff
+      = 8.58167 + 29.8126 * 0.0832507
+      = 11.0636 V
+  throttle = VMotor / VBatt * 100
+      = 11.0636 / 11.1 * 100
+      = 99.672 %
+  PShaft = numMotors * P
+      = 2 * 234.109
+      = 468.218 W
+  PElecMotors = numMotors * VMotor * IMotor
+      = 2 * 11.0636 * 29.8126
+      = 659.669 W
+  PBattery = PElecMotors / etaESC
+      = 659.669 / 1
+      = 659.669 W
+  IBattery = PBattery / VBatt
+      = 659.669 / 11.1
+      = 59.4296 A
+  PLossMotors = PElecMotors - PShaft
+      = 659.669 - 468.218
+      = 191.451 W
+  PLossESC = PBattery - PElecMotors
+      = 659.669 - 659.669
+      = 0 W
+
+========================================================================
+ENDURANCE: wingBody lift, wingBody drag | Payload
+========================================================================
+  EUsable = batteryEnergy * (1 - finalChargePct / 100)
+      = 66.6 * (1 - 20 / 100)
+      = 53.28 Wh
+  endurance = EUsable / (DF * PAvgTotal) * 60
+      = 53.28 / (1.05 * 187.826) * 60
+      = 16.2095 min
+  missions = EUsable / ERequired
+      = 53.28 / 46.7037
+      = 1.14081 
+  PCruiseTotal = PCruise + PControls
+      = 131.982 + 24.8471
+      = 156.829 W
+  cruiseEndurance = EUsable / (DF * PCruiseTotal) * 60
+      = 53.28 / (1.05 * 156.829) * 60
+      = 19.4133 min
+
+========================================================================
+ENDURANCE: wingBody lift, wingBody drag | No payload
+========================================================================
+  EUsable = batteryEnergy * (1 - finalChargePct / 100)
+      = 66.6 * (1 - 20 / 100)
+      = 53.28 Wh
+  endurance = EUsable / (DF * PAvgTotal) * 60
+      = 53.28 / (1.05 * 179.553) * 60
+      = 16.9564 min
+  missions = EUsable / ERequired
+      = 53.28 / 44.6227
+      = 1.19401 
+  PCruiseTotal = PCruise + PControls
+      = 122.49 + 24.8471
+      = 147.337 W
+  cruiseEndurance = EUsable / (DF * PCruiseTotal) * 60
+      = 53.28 / (1.05 * 147.337) * 60
+      = 20.664 min
+
+0 line(s) marked CHECK

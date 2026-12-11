@@ -35,6 +35,8 @@ classdef Receiver
         name % the receiver name/classification
         W % weight, numeric (kg)
         I_operating % nominal operating current, numeric (A)
+        V_min = NaN % min operating voltage (V), optional
+        V_max = NaN % max operating voltage (V), optional
     end
 
     methods (Access = public)
@@ -73,6 +75,11 @@ classdef Receiver
                 obj(i).name = configName(i);
                 obj(i).W = data(i).W;
                 obj(i).I_operating = data(i).I_operating;
+                for f = ["V_min", "V_max"]
+                    if isfield(data(i), f) && ~isempty(data(i).(f))
+                        obj(i).(f) = data(i).(f);
+                    end
+                end
             end
 
             % Make sure array of obj type is same size as configName, if
@@ -88,7 +95,8 @@ classdef Receiver
             for i = 1:numel(obj)
                 fprintf("Receiver ""%s""\n" + ...
                         "\tW = %.4f kg\n" + ...
-                        "\tI_operating = %.3f A\n", obj(i).name, obj(i).W, obj(i).I_operating);
+                        "\tI_operating = %.3f A\n" + ...
+                        "\toperating voltage = %.1f to %.1f V\n", obj(i).name, obj(i).W, obj(i).I_operating, obj(i).V_min, obj(i).V_max);
             end
         end
     end

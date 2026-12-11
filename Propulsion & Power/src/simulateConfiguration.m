@@ -29,7 +29,8 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %       servos, and checks against battery capacity and current
 %   8) Bonus characteristics: best glide, min sink, and max thrust
 %       (static and at stall speed)
-%   9) Endurance: mission time and missions per charge
+%   9) Endurance: mission time and missions per charge, with the design
+%       factor, from the energy usable above the reserve
 %   Calculation trace (optional, flagCalcTrace): every equation, with its
 %       values subbed in, written to calcTraceFile
 %   Returns the results struct (case results, weights, components)
@@ -64,6 +65,8 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %   9) Receiver and servo power is constant over the mission, with each
 %       servo at stall current for its duty cycle and no-load current
 %       otherwise
+%  10) The servos are powered through the receiver, which is fed by
+%       numBECsToReceiver ESC BECs. The receiver itself adds no current limit
 % -------------------------------------------------------------------------
 % Comments
 %   1) Sources are referenced as 'source [#]' or similar
@@ -130,6 +133,7 @@ DF = settings.DF;
 finalChargePct = settings.finalChargePct;
 VServos = settings.VServos;
 etaBEC = settings.etaBEC;
+numBECsToReceiver = settings.numBECsToReceiver;
 flagCalcTrace = settings.flagCalcTrace;
 rho = settings.rho;
 
@@ -897,6 +901,9 @@ end
 % Control system loads, constant through the mission
 PReceiver = receiver.I_operating * esc.VBEC; % W, at the BEC voltage
 fprintf("Receiver %s draws %.3f W\n", receiver.name, PReceiver);
+if esc.VBEC < receiver.V_min || esc.VBEC > receiver.V_max
+    warning("BEC voltage %.1f V is outside receiver %s's %.1f to %.1f V range", esc.VBEC, receiver.name, receiver.V_min, receiver.V_max);
+end
 PServoEach = servos.averagePower(VServos); % W, average per servo, 1 x number of servo types
 for k = 1:numel(servos)
     fprintf("Servo %s: %d of them at duty cycle %.2f, %.3f W each at %.1f V\n", servos(k).name, servoCounts(k), servos(k).dutyCycle, PServoEach(k), VServos);
@@ -906,6 +913,23 @@ PServosTotal = sum(servoCounts(:) .* PServoEach(:)); % W
 % than they use
 PControls = (PReceiver + PServosTotal) / etaBEC; % W from the battery
 fprintf("Control system draws %.3f W (%.3f W receiver + %.3f W servos, over BEC efficiency %.2f) from the battery\n", PControls, PReceiver, PServosTotal, etaBEC);
+% Receiver rail: the servos draw from the receiver, which is fed by the
+% BEC of each ESC plugged into it. Average is the draw over the mission,
+% peak is every servo stalled at once, the worst case
+[IStallEach, ~] = arrayfun(@(s) s.loadCurrents(VServos), servos);
+IServoAvg = servos.averageCurrent(VServos);
+IRailAvg = receiver.I_operating + sum(servoCounts(:) .* IServoAvg(:)); % A
+IRailPeak = receiver.I_operating + sum(servoCounts(:) .* IStallEach(:)); % A
+IBECTotal = numBECsToReceiver * esc.IBEC; % A
+fprintf("Receiver rail draws %.2f A on average, %.2f A with every servo stalled, from %d BEC(s) rated %.1f A in total\n", IRailAvg, IRailPeak, numBECsToReceiver, IBECTotal);
+if IRailAvg > IBECTotal
+    warning("Average receiver rail current %.2f A is over the %.1f A the BEC(s) can supply", IRailAvg, IBECTotal);
+elseif IRailPeak > IBECTotal
+    warning("Receiver rail current could reach %.2f A if every servo stalls at once, over the %.1f A the BEC(s) can supply", IRailPeak, IBECTotal);
+end
+% Usable battery energy: the pack minus the reserve it's never taken below,
+% so as not to damage it. Sections 7 and 9 both measure against this
+EUsable = battery.energy * (1 - finalChargePct / 100); % Wh
 % Power plant capability
 fprintf("Battery can supply %.2f A (%.0f W) continuously\n", battery.IMaxContinuous, battery.PMaxContinuous);
 
@@ -947,11 +971,14 @@ for ir = 1:numel(caseResults)
 
     %% 7iii) Battery capacity and current
     fprintf("\n<strong>Battery Capacity and Current</strong>\n");
+    % Mission energy with the design factor, against the energy usable above
+    % the reserve. Section 9's missions per charge is the ratio of the two
     ERequired = DF * ETotal; % Wh, with design factor
     capacityRequired = ERequired / VBattery * 1000; % mAh
-    fprintf("  Required capacity with design factor %.2f = %.3f Wh (%.0f mAh), battery has %.2f Wh (%.0f mAh)\n", DF, ERequired, capacityRequired, battery.energy, battery.capacity);
-    if capacityRequired > battery.capacity
-        warning("Required capacity %.0f mAh is more than the battery's %.0f mAh (%s)", capacityRequired, battery.capacity, thisWeightCaseName);
+    capacityUsable = EUsable / VBattery * 1000; % mAh
+    fprintf("  Required with design factor %.2f = %.3f Wh (%.0f mAh), usable above the %.0f %% reserve = %.2f Wh (%.0f mAh of %.0f mAh)\n", DF, ERequired, capacityRequired, finalChargePct, EUsable, capacityUsable, battery.capacity);
+    if ERequired > EUsable
+        warning("Required %.0f mAh is more than the %.0f mAh usable above the %.0f %% reserve (%s)", capacityRequired, capacityUsable, finalChargePct, thisWeightCaseName);
     end
     % Worst-case instantaneous draw: biggest mode peak plus the control system
     PPeakTotal = max(modes.PPeak(~flagBadMode)) + PControls; % W
@@ -963,7 +990,7 @@ for ir = 1:numel(caseResults)
     fprintf("  Power plant rating %.2f W/lbf (battery max continuous power over weight)\n", battery.PMaxContinuous / W_lbf);
 
     caseResults(ir).power = struct("tCalc", tCalc, "EPropCalc", EPropCalc, ...
-        "ETotal", ETotal, "PAvgTotal", PAvgTotal, "PControls", PControls);
+        "ETotal", ETotal, "ERequired", ERequired, "PAvgTotal", PAvgTotal, "PControls", PControls);
     if flagCalcTrace
         tracePower;
     end
@@ -1025,19 +1052,18 @@ end
 
 %% 9) Endurance Estimate
 fprintf("\n<strong>---------- Endurance Estimate ----------</strong>\n\n");
-% Nominal estimate, no design factor. The battery isn't taken below
-% finalChargePct so as not to damage it
-EUsable = battery.energy * (1 - finalChargePct / 100); % Wh
+% Same basis as the capacity check in section 7: the mission energy times
+% the design factor, against the energy usable above the reserve
 fprintf("Usable battery energy is %.2f Wh (%.0f %% of %.2f Wh kept in reserve)\n", EUsable, finalChargePct, battery.energy);
 for ir = 1:numel(caseResults)
     pw = caseResults(ir).power;
     modes = caseResults(ir).modes;
     fprintf("\n========== %s ==========\n", caseResults(ir).name);
     % Flying the mission profile over and over
-    fprintf("  Mission profile (%.0f s, %.1f W average): %.1f min, or %.2f missions per charge\n", pw.tCalc, pw.PAvgTotal, EUsable / pw.PAvgTotal * 60, EUsable / pw.ETotal);
+    fprintf("  Mission profile (%.0f s, %.1f W average): %.1f min, or %.2f missions per charge\n", pw.tCalc, pw.PAvgTotal, EUsable / (DF * pw.PAvgTotal) * 60, EUsable / pw.ERequired);
     % Cruising the whole time
     PCruiseTotal = modes.PAvg(modes.name == "Cruise") + pw.PControls; % W
-    fprintf("  Cruise the whole time (%.1f W): %.1f min\n", PCruiseTotal, EUsable / PCruiseTotal * 60);
+    fprintf("  Cruise the whole time (%.1f W): %.1f min\n", PCruiseTotal, EUsable / (DF * PCruiseTotal) * 60);
     if flagCalcTrace
         traceEndurance;
     end

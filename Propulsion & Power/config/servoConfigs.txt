@@ -14,6 +14,10 @@ BEGIN INSTRUCTIONS
     I_NoLoad_Est:       No load current to use if neither the 6V nor 7.4V value is listed,	(A)
                         If only one of the 6V and 7.4V values is listed, that one is used at every
                         voltage. The two Est values are only used when neither is listed
+    Torque_4_8V:        Stall torque at 4.8V,           (kg-cm)
+    Torque_6V:          Stall torque at 6V,             (kg-cm)
+    Torque_7_4V:        Stall torque at 7.4V,           (kg-cm)
+                        Torque is optional. Set any that aren't listed to NaN
 
 2) To add a new config., copy the format below. If the variable value isn't a constant, set the value
     to "<filename>" or "correlation". If they are tabulated values dependent on some other independent
@@ -52,6 +56,9 @@ V_min = 4.8
 V_max = 6
 I_Stall_Est = 0.45   (Hitec lists one stall current, no voltage given)
 I_NoLoad_Est = 0.15   (Hitec's no-load operating current. Idle is 0.0055)
+Torque_4_8V = 1.2   (Hitec lists 1.2 to 1.5 kg-cm over 4.8 to 6 V)
+Torque_6V = 1.5
+Torque_7_4V = NaN
 \END\
 
 \HXT500\
@@ -64,6 +71,9 @@ V_min = 4.8
 V_max = 6
 I_Stall_Est = NaN
 I_NoLoad_Est = NaN
+Torque_4_8V = 0.8   (11.1 oz-in from https://servodatabase.com/servos/hextronik. HobbyKing's page says both 1.2 and 0.6 kg)
+Torque_6V = NaN
+Torque_7_4V = NaN
 \END\
 
 \MG996R\
@@ -76,6 +86,9 @@ V_min = 4.8
 V_max = 7.2   (TowerPro datasheet)
 I_Stall_Est = NaN
 I_NoLoad_Est = NaN
+Torque_4_8V = 9.4   (TowerPro datasheet)
+Torque_6V = 11
+Torque_7_4V = NaN
 \END\
 
 \MG90S\
@@ -88,6 +101,9 @@ V_min = 4.8
 V_max = 6
 I_Stall_Est = NaN
 I_NoLoad_Est = NaN
+Torque_4_8V = 1.8   (TowerPro: https://www.getfpv.com/towerpro-mg90s-digital-servo.html)
+Torque_6V = 2.2
+Torque_7_4V = NaN
 \END\
 
 \EFlite_15_25_Retract\
@@ -100,4 +116,7 @@ V_min = 4.8   (https://www.horizonhobby.com/product/airplanes/retracts/airplane-
 V_max = 7.4
 I_Stall_Est = 0.2   (E-flite lists one stall current, no voltage given)
 I_NoLoad_Est = 0.005   (idle current)
+Torque_4_8V = NaN   (not listed for retracts)
+Torque_6V = NaN
+Torque_7_4V = NaN
 \END\

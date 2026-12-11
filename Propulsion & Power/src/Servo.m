@@ -24,11 +24,14 @@
 %       order: both values (linear in voltage), whichever one is listed
 %       (held constant), then the optional I_Stall_Est / I_NoLoad_Est
 %       config values. If none exist it errors, naming the servo
+%   5) Stall torque (kg-cm) is optional and listed at 4.8, 6 and 7.4 V.
+%       stallTorque() gives it at any voltage. Nothing else uses it yet
 % -------------------------------------------------------------------------
 % Sources
 %   None listed yet
 % -------------------------------------------------------------------------
-% Document Version 1.2, earlier versions:
+% Document Version 1.3, earlier versions:
+%   - 1.2
 %   - 1.1
 %   - 1.0
 % -------------------------------------------------------------------------
@@ -54,6 +57,9 @@ classdef Servo
         V_max           % Max operating voltage, (V)
         I_Stall_Est = NaN   % Stall load current to use when neither the 6V nor 7.4V value is listed, (A), optional
         I_NoLoad_Est = NaN  % No load current to use when neither the 6V nor 7.4V value is listed, (A), optional
+        Torque_4_8V = NaN   % Stall torque at 4.8V, (kg-cm), optional
+        Torque_6V = NaN     % Stall torque at 6V, (kg-cm), optional
+        Torque_7_4V = NaN   % Stall torque at 7.4V, (kg-cm), optional
     end
 
     properties (Access = public)
@@ -136,6 +142,11 @@ classdef Servo
                 if isfield(data(i), "I_NoLoad_Est") && ~isempty(data(i).I_NoLoad_Est)
                     obj(i).I_NoLoad_Est = data(i).I_NoLoad_Est;
                 end
+                for f = ["Torque_4_8V", "Torque_6V", "Torque_7_4V"]
+                    if isfield(data(i), f) && ~isempty(data(i).(f))
+                        obj(i).(f) = data(i).(f);
+                    end
+                end
                 obj(i).dutyCycle = dutyCycle(i);
             end
 
@@ -191,12 +202,36 @@ classdef Servo
             P = V .* obj.averageCurrent(V);
         end
 
+        function T = stallTorque(obj, V)
+        % Stall torque of each servo at supply voltage V, kg-cm (same size
+        % as obj). Linear between the listed voltages, held at the nearest
+        % listed value outside them, NaN if no torque is listed
+        % -----------------------------------------------------------------
+            arguments
+                obj Servo
+                V (1,1) double
+            end
+            T = nan(size(obj));
+            Vs = [4.8, 6, 7.4];
+            for i = 1:numel(obj)
+                Ts = [obj(i).Torque_4_8V, obj(i).Torque_6V, obj(i).Torque_7_4V];
+                listed = ~isnan(Ts);
+                if nnz(listed) == 1
+                    T(i) = Ts(listed);
+                elseif nnz(listed) > 1
+                    T(i) = interp1(Vs(listed), Ts(listed), min(max(V, min(Vs(listed))), max(Vs(listed))));
+                end
+            end
+        end
+
+
         function disp(obj)
             for i = 1:numel(obj)
                 fprintf("Servo ""%s""\n" + ...
                         "\tW = %.4f kg\n" + ...
                         "\tdutyCycle = %.2f\n" + ...
-                        "\toperating voltage = %.1f to %.1f V\n", obj(i).name, obj(i).W, obj(i).dutyCycle, obj(i).V_min, obj(i).V_max);
+                        "\toperating voltage = %.1f to %.1f V\n" + ...
+                        "\tstall torque = %.2f kg-cm at 4.8 V, %.2f at 6 V, %.2f at 7.4 V\n", obj(i).name, obj(i).W, obj(i).dutyCycle, obj(i).V_min, obj(i).V_max, obj(i).Torque_4_8V, obj(i).Torque_6V, obj(i).Torque_7_4V);
             end
         end
     end

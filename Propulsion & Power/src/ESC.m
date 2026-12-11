@@ -16,6 +16,8 @@
 %       of objects is returned
 %   2) Icont is the continuous current rating, used to warn when a
 %       power state needs more
+%   3) IBEC is the BEC's continuous current rating, used to check the
+%       receiver and servo load. Optional, NaN if not listed
 % -------------------------------------------------------------------------
 % Sources
 %   None listed yet
@@ -46,6 +48,7 @@ classdef ESC
         W % weight (kg)
         type % "brushless" or "brushed"
         VBEC % BEC (battery elimination circuit) voltage (V)
+        IBEC = NaN % BEC continuous current rating (A), optional
     end
 
     methods (Access = public)
@@ -99,6 +102,9 @@ classdef ESC
                 obj(i).W = data(i).W;
                 obj(i).type = data(i).type;
                 obj(i).VBEC = data(i).VBEC;
+                if isfield(data(i), "IBEC") && ~isempty(data(i).IBEC)
+                    obj(i).IBEC = data(i).IBEC;
+                end
             end
 
             % Make sure array of obj type is same size as configName, if
@@ -114,7 +120,8 @@ classdef ESC
             fprintf("ESC ""%s""\n" + ...
                     "\tIcont = %.1f A\n" + ...
                     "\tW = %.3f kg\n" + ...
-                    "\tVBEC = %.1f V\n", esc.name, esc.Icont, esc.W, esc.VBEC);
+                    "\tVBEC = %.1f V\n" + ...
+                    "\tIBEC = %.1f A\n", esc.name, esc.Icont, esc.W, esc.VBEC, esc.IBEC);
         end
     end
 

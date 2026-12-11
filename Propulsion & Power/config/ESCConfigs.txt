@@ -7,6 +7,8 @@ BEGIN INSTRUCTIONS
 	W:	weight,						(kg)
 	type:	"brushless" or "brushed"			(~)
 	VBEC:	BEC (battery elimination circuit) voltage	(V)
+	IBEC:	BEC continuous current rating, optional	(A)
+	Anything after a value on its line is ignored, so sources can go there
 	
 2) To add a new config., copy the format below. If the variable value isn't a constant, set the value
 	to "<filename>" or "correlation". If they are tabulated values dependent on some other independent
@@ -34,10 +36,11 @@ exampleVariableName2 = exampleValue
 END INSTRUCTIONS
 %
 \Aerostar_RVS_G2_20A\
-Icont = 20
-W = 0.025
+Icont = 20   (https://hobbyking.com/aerostar-20a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.025   (estimate, weight not checked)
 type = "brushless"
-VBEC = 6
+VBEC = 6   (adjustable, 5 to 6 V)
+IBEC = 4
 \END\
 
 \Cobra_22A\
@@ -45,11 +48,21 @@ Icont = 22
 W = 0.0242
 type = "brushless"
 VBEC = 5
+IBEC = NaN   (not looked up yet)
 \END\
 
 \Aerostar_RVS_G2_30A\
-Icont = 30
-W = 0.025
+Icont = 30   (40 A burst for 10 s, 2 to 4S. https://hobbyking.com/aerostar-30a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.025   (estimate, weight not found)
 type = "brushless"
-VBEC = 6
+VBEC = 6   (SBEC, adjustable 5 to 6 V)
+IBEC = 4
+\END\
+
+\Aerostar_RVS_G2_40A\
+Icont = 40   (55 A burst for 10 s, 2 to 4S. https://hobbyking.com/aerostar-40a-rvs-g2-32bit-2-4s-electronic-speed-controller-w-reverse-function-4a-5-6v-sbec.html)
+W = 0.037
+type = "brushless"
+VBEC = 6   (SBEC, adjustable 5 to 6 V)
+IBEC = 4
 \END\

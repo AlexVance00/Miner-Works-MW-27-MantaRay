@@ -28,16 +28,16 @@ function settings = simSettings()
 settings.configs.airfoil = "e193r3";
 settings.configs.motor = "Cobra_C3510_16";
 settings.configs.propeller = "APC_10x5E";
-settings.configs.ESC = "Aerostar_RVS_G2_30A";
+settings.configs.ESC = "Aerostar_RVS_G2_40A"; % was Aerostar_RVS_G2_30A
 settings.configs.wingBody = "VSPAERO_v6"; % only read if an aeroCases entry uses it
 settings.configs.receiver = "FrSky_Archer_R10Plus";
 settings.configs.battery = "LiperiorEndurance_6000mAh_3S_80C";
-% Servos: one cell per configuration. Entries in each: 6 control surface, 6
-% bay door and LG fold-down, 1 payload release, 1 front LG steering, 3 LG
-% extender servos
-settings.configs.servos = {["MG996R", "HS55", "HS55", "HS55", "HS55"]};
-settings.configs.servoCounts = {[6, 6, 1, 1, 3]}; % how many of each servo
-settings.configs.servoDutyCycles = {[0.05, 0.02, 0.01, 0.01, 0.01]}; % fraction of time each is under load
+% Servos: one cell per configuration. Entries in each: 6 control surface, 3
+% bay door, 3 LG fold-down, 1 payload release, 1 front LG steering, *3 LG
+% extender servos (currently not modeling)
+settings.configs.servos = {["MG996R", "MG90S", "MG90S", "MG90S", "MG90S"]};
+settings.configs.servoCounts = {[6, 3, 3, 1, 1]}; % how many of each servo
+settings.configs.servoDutyCycles = {[0.05, 0.01, 0.01, 0.01, 0.01]}; % fraction of time each is under load
 
 %% Aircraft, mission and analysis inputs
 % Aircraft geometry and weights
@@ -89,7 +89,7 @@ settings.flagRunWingBodyCases = true;
 settings.CLmaxKnockdown = 1;
 % Minimum cruise speed as a multiple of stall speed. If max L/D cruise is
 % slower than this, cruise is bumped up to this multiple of vStall
-settings.minCruiseToStallRatio = 1.5;
+settings.minCruiseToStallRatio = 1.3; % was 1.5
 % Altitude above the ground that the climb ends at, ft. Climb time is the
 % time to gain whatever height the takeoff transition doesn't already give
 settings.operatingAltitude = 200; % ft
@@ -130,9 +130,11 @@ settings.CDPaddleFlat = 1.2; % drag coefficient of a flat plate normal to the fl
 settings.dCLDragPaddles = 0; % change in CL from paddles (negative for downforce), placeholder. 0 gives no credit for downforce
 
 % Power plant and control system (sections 7 and 9)
-settings.DF = 1.2; % design factor on required battery energy capacity
-settings.finalChargePct = 30; % percent of full charge kept in reserve, so the battery isn't damaged
+settings.DF = 1.05; % design factor on the mission energy, used by the capacity check and endurance (was 1.2)
+settings.finalChargePct = 20; % percent of full charge kept in reserve, so the battery isn't damaged (was 30)
 settings.VServos = 6; % V, servo supply voltage
+settings.numBECsToReceiver = 1; % ESC BECs plugged into the receiver, which powers the servos.
+                               % Usually 1: two BECs in parallel can fight each other
 settings.etaBEC = 0.85; % efficiency of the BEC feeding the receiver and servos (from Adrien's assumptions)
 
 % Calculation trace
