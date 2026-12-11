@@ -55,7 +55,8 @@ classdef PerformanceUtils
             state = struct("feasible", false, "RPM", NaN, "PShaft", NaN, ...
                 "IMotor", NaN, "VMotor", NaN, "throttle", NaN, ...
                 "PElecMotors", NaN, "PBattery", NaN, "IBattery", NaN, ...
-                "withinCurrentLimits", false, "PLossMotors", NaN, "PLossESC", NaN);
+                "withinCurrentLimits", false, "PLossMotors", NaN, "PLossESC", NaN, ...
+                "TTarget", TReq, "table", [], "anchor", [], "calibrated", false);
 
             bcData = assy.perfData.(bc);
             fields = string(fieldnames(bcData));
@@ -93,9 +94,22 @@ classdef PerformanceUtils
             lo = find(~valid, 1, "last");
             if ~isempty(lo) && lo < numel(RPMs) && valid(lo + 1)
                 frac = (v - vZeroT(lo)) / (vZeroT(lo + 1) - vZeroT(lo));
+                state.anchor = struct("RPMLo", RPMs(lo), "RPMHi", RPMs(lo + 1), ...
+                    "vZeroLo", vZeroT(lo), "vZeroHi", vZeroT(lo + 1), ...
+                    "PZeroLo", PZeroT(lo), "PZeroHi", PZeroT(lo + 1));
                 RPMTab = [RPMs(lo) + frac * (RPMs(lo + 1) - RPMs(lo)); RPMTab];
                 TTab = [0; TTab];
                 PTab = [PZeroT(lo) + frac * (PZeroT(lo + 1) - PZeroT(lo)); PTab];
+            end
+
+            % Thrust and shaft power per motor vs RPM at this speed, kept for
+            % the calculation trace
+            state.table = struct("RPM", RPMTab, "T", TTab, "P", PTab);
+
+            % A thrust that is only over the top of the table by rounding
+            % counts as the top of the table
+            if ~isempty(TTab) && TPerMotor > max(TTab) && TPerMotor <= max(TTab) * (1 + 1e-9)
+                TPerMotor = max(TTab);
             end
 
             % Need at least 2 points to interpolate, and TPerMotor inside range
@@ -107,14 +121,23 @@ classdef PerformanceUtils
             RPM = interp1(TTab, RPMTab, TPerMotor);
             PShaftPerMotor = interp1(RPMTab, PTab, RPM);
 
-            % Motor model, same as flightEnvelopeSizer's cruise block
+            % Motor model, with the config's constants unless the assembly
+            % was calibrated to its bench test (MotorPropAssy.calibratePowertrain)
             motor = assy.motor;
+            REff = motor.R;
+            IoEff = motor.I_o;
+            etaESC = esc.eta;
+            if isfield(bcData, "calibration")
+                REff = bcData.calibration.REff;
+                IoEff = bcData.calibration.IoEff;
+                etaESC = bcData.calibration.etaESC;
+            end
             EMF = RPM / motor.kv;
-            IMotor = PShaftPerMotor / EMF + motor.I_o;
-            VMotor = EMF + IMotor * motor.R;
+            IMotor = PShaftPerMotor / EMF + IoEff;
+            VMotor = EMF + IMotor * REff;
             throttle = VMotor / bcData.V;
             PElecMotors = args.numMotors * VMotor * IMotor;
-            PBattery = PElecMotors / esc.eta;
+            PBattery = PElecMotors / etaESC;
 
             state.RPM = RPM;
             state.PShaft = PShaftPerMotor * args.numMotors;
@@ -130,7 +153,8 @@ classdef PerformanceUtils
             state.PLossMotors = PElecMotors - state.PShaft;
             state.PLossESC = PBattery - PElecMotors;
             state.withinCurrentLimits = IMotor <= motor.I_max && IMotor <= esc.Icont;
-            state.feasible = throttle <= 1;
+            state.feasible = throttle <= 1 + 1e-9; % tolerance for rounding
+            state.calibrated = isfield(bcData, "calibration");
         end
 
         function [energyWh, PAvg, PPeak] = phaseEnergy(P, fraction, duration)
@@ -387,29 +411,44 @@ classdef PerformanceUtils
             state = PerformanceUtils.feasibleState(assy, bc, v, TStart, esc, numMotors = args.numMotors, thrustLossFraction = args.thrustLossFraction);
         end
 
-        function printPowerState(state)
+        function printPowerState(state, motor, esc, battery)
         % Prints RPM, throttle, battery power and battery current of a
         % powerState / feasibleState struct, plus a note if the thrust had
-        % to be lowered or the motor/ESC current limit is exceeded
+        % to be lowered, and a warning for each of the motor, ESC and battery
+        % current ratings it goes over. The battery check is propulsion
+        % current only, section 7 of flightEnvelopeSizer adds the controls
         % -----------------------------------------------------------------
             arguments
                 state (1,1) struct
+                motor (1,1) Motor
+                esc (1,1) ESC
+                battery (1,1) Battery
             end
 
             if ~state.feasible
                 fprintf("\tPower state infeasible at this thrust/speed\n");
                 return;
             end
-            fprintf("\tRPM = %.0f\n" + ...
-                    "\tThrottle = %.1f %%\n" + ...
-                    "\tBattery power = %.1f W (losses: motors %.1f W, ESC %.1f W)\n" + ...
-                    "\tBattery current = %.2f A\n", state.RPM, state.throttle * 100, state.PBattery, state.PLossMotors, state.PLossESC, state.IBattery);
+            fprintf("\tRPM = %.0f\n\tThrottle = %.1f %%\n", state.RPM, state.throttle * 100);
+            if isfield(state, "calibrated") && state.calibrated
+                fprintf("\tBattery power = %.1f W (calibrated, motor + ESC losses %.1f W)\n", state.PBattery, state.PLossMotors + state.PLossESC);
+            else
+                fprintf("\tBattery power = %.1f W (losses: motors %.1f W, ESC %.1f W)\n", state.PBattery, state.PLossMotors, state.PLossESC);
+            end
+            fprintf("\tBattery current = %.2f A\n", state.IBattery);
             if isfield(state, "TUsed") && abs(state.TUsed - state.TReq) > 1e-9 * abs(state.TReq)
                 fprintf("\tThrust changed from %.3f to %.3f lbf, the nearest the propulsion system can deliver\n", ...
                     state.TReq / PerformanceUtils.N_per_lbf, state.TUsed / PerformanceUtils.N_per_lbf);
             end
-            if ~state.withinCurrentLimits
-                fprintf("\tWARNING: motor current %.1f A is over the motor or ESC current limit\n", state.IMotor);
+            % IMotor is per motor (one ESC each), IBattery is the total
+            if state.IMotor > motor.I_max
+                fprintf("\tWARNING: motor current %.1f A is over the motor's %.1f A rating\n", state.IMotor, motor.I_max);
+            end
+            if state.IMotor > esc.Icont
+                fprintf("\tWARNING: motor current %.1f A is over the ESC's %.1f A rating\n", state.IMotor, esc.Icont);
+            end
+            if state.IBattery > battery.IMaxContinuous
+                fprintf("\tWARNING: battery current %.1f A is over the battery's %.1f A continuous rating\n", state.IBattery, battery.IMaxContinuous);
             end
         end
 

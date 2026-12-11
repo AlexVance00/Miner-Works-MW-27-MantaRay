@@ -76,3 +76,15 @@ V_max = 6.6
 I_Stall_Est = NaN
 I_NoLoad_Est = NaN
 \END\
+
+\EFlite_15_25_Retract\
+W = 0.055
+I_Stall_6V = 1.4
+I_Stall_7_4V = NaN
+I_NoLoad_6V = 0.17
+I_NoLoad_7_4V = NaN
+V_min = 4.8
+V_max = 6.6
+I_Stall_Est = NaN
+I_NoLoad_Est = NaN
+\END\

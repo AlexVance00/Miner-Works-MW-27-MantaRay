@@ -50,5 +50,5 @@ xcg = 0.174244
 elevonState = "unknown"
 CLmax2d = 1.17
 Cl02d = 0.2
-coeffs = "VSPAERO_v4.xlsx"
+coeffs = "VSPAERO_v6.xlsx"
 \END\

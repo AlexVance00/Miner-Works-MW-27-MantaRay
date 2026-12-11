@@ -159,10 +159,20 @@ classdef Servo
                 if V < s.V_min || V > s.V_max
                     error("Supply voltage %.2f V is outside the operating range %.2f to %.2f V of servo ""%s""", V, s.V_min, s.V_max, s.name);
                 end
-                IStall = Servo.currentAt(V, s.I_Stall_6V, s.I_Stall_7_4V, s.I_Stall_Est, "stall", s.name);
-                INoLoad = Servo.currentAt(V, s.I_NoLoad_6V, s.I_NoLoad_7_4V, s.I_NoLoad_Est, "no-load", s.name);
+                [IStall, INoLoad] = s.loadCurrents(V);
                 I(i) = (1 - s.dutyCycle) * INoLoad + s.dutyCycle * IStall;
             end
+        end
+
+        function [IStall, INoLoad] = loadCurrents(obj, V)
+        % Stall and no-load current of one servo at supply voltage V, A
+        % -----------------------------------------------------------------
+            arguments
+                obj (1,1) Servo
+                V (1,1) double
+            end
+            IStall = Servo.currentAt(V, obj.I_Stall_6V, obj.I_Stall_7_4V, obj.I_Stall_Est, "stall", obj.name);
+            INoLoad = Servo.currentAt(V, obj.I_NoLoad_6V, obj.I_NoLoad_7_4V, obj.I_NoLoad_Est, "no-load", obj.name);
         end
 
         function P = averagePower(obj, V)

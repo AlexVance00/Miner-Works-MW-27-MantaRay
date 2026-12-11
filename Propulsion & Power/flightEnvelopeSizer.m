@@ -112,26 +112,22 @@ fprintf("\n<strong>---------- Manual Inputs ----------</strong>\n\n");
 % Geometry properties of aircraft
 b = 90;              % span, in
 S = 6.69;            % planform area, ft^2
-W = 105;             % Total takeoff weight, oz
+WAirframe = 105;     % weight with payload but without any prop or power system
+                     % component, oz. Their weights are added in section 2
 Wp = 9.5;            % payload weight, oz
-W0 = W - Wp;         % Total weight without payload weight, oz
 e = 0.67;            % Oswald efficiency factor
 CD0 = 0.06;          % Parasite drag coefficient
 % Convert units for
     % b from in to ft
 b = b / 12;
-    % W, Wp, and W0 from oz to lbf
-W = W / 16;
+    % Wp from oz to lbf
 Wp = Wp / 16;
-W0 = W0 / 16;
 % Calculate aspect ratio, AR
 AR = b^2 / S;
 % Store geometry properties in struct for easy parsing into methods
 geom.b = b;
 geom.S = S;
 geom.Wp = Wp;
-geom.W = W;
-geom.W0 = W0;
 geom.e = e;
 geom.AR = AR;
 geom.CD0 = CD0;
@@ -141,8 +137,6 @@ N_per_lbf = PerformanceUtils.N_per_lbf; % N/lbf
 geom_SI = geom;
 geom_SI.b = geom.b ./ ft_per_m;
 geom_SI.S = geom.S ./ ft_per_m.^2;
-geom_SI.W = geom.W .* N_per_lbf;
-geom_SI.W0 = geom.W0 .* N_per_lbf;
 geom_SI.Wp = geom.Wp .* N_per_lbf;
 
 % Motor assumptions & settings
@@ -151,6 +145,12 @@ numMotors = 2;
 installedThrustLosses = 20; % As percent (%)
 % Settable flag for applying thrust losses in calculations
 flagApplyThrustLosses = true; % Applies all or no thrust losses
+
+% true: calibrate the whole chain from the ESC input to the prop (ESC, motor
+% and wiring together) to the motor's bench test with this prop. false:
+% config values of R and I_o with the estimated ESC efficiency. Run both ways
+% to compare
+flagCalibratePowertrain = true;
 
 % Flag for making surfplots for excess T and P for payload and no-payload
 % weight cases
@@ -190,10 +190,12 @@ CLmaxKnockdown = 1;
 minCruiseToStallRatio = 1.5;
 % Altitude above the ground that the climb ends at, ft. Climb time is the
 % time to gain whatever height the takeoff transition doesn't already give
-operatingAltitude = 100; % ft
+operatingAltitude = 200; % ft
 % Durations of the modes whose time isn't calculated, s
-durationCruise = 600; % s
-durationMaxSpeed = 30; % s
+durationCruise = 567; % s
+durationMaxSpeed = 120; % s
+durationTurning = 60; % s, total time spent turning, placeholder
+turnBankAngleDeg = 45; % deg, bank angle of the level turn used for the turning power
 % Level turns (Raymer [2])
 nMaxStructural = 3; % structural load factor limit, placeholder
 flagPlotTurnRate = false; % plot turn rate vs speed (stall to max speed) for each case, marks corner speed
@@ -226,15 +228,19 @@ dCLDragPaddles = 0; % change in CL from paddles (negative for downforce), placeh
 dCDDragPaddles = CDPaddleFlat * SDragPaddles / S; % change in CD, based on the planform area
 
 % Power plant (section 7)
-tMission = 5 * 60; % s, mission time. If the modes add up to less than this, the average
-                   % propulsion power is extrapolated through the rest
 DF = 1.2; % design factor on required battery energy capacity
 finalChargePct = 30; % pct of full charge to not take the battery below, so as not to damage it
 VServos = 6; % V, servo supply voltage
 etaBEC = 0.85; % efficiency of the BEC feeding the receiver and servos (from Adrien's assumptions)
 % Servos, one entry per servo config (servo configs are named in section 2)
-servoCounts = [2 4 2]; % how many of each servo
-servoDutyCycles = [0.20 0.20 0.05]; % fraction of time each type is under load
+% 6 control surface, 6 bay door and LG fold-downs, 1 payload release, 1 front LG steering, 3 LG extenders
+servoCounts = [6, 6, 1, 1, 3]; % how many of each servo
+servoDutyCycles = [0.05, 0.02, 0.01, 0.01, 0.01]; % fraction of time each type is under load
+
+% Calculation trace
+flagCalcTrace = true; % true: write every calculation (equation, values subbed in,
+                       % result) to calcTraceFile, for checking the math by hand
+calcTraceFile = "calcTrace.txt";
 
 % Atmospheric properties
 rho = 0.0023769; % Sea level air density from source [1], slug/ft^3
@@ -244,8 +250,7 @@ fprintf("\tb = %.2f ft\n" + ...
         "\tS = %.2f ft^2\n" + ...
         "\tAR auto-calculated as %.2f\n" + ...
         "\tWp = %.2f lbf\n" + ...
-        "\tW = %.2f lbf\n" + ...
-        "\tW0 auto-calculated as %.2f lbf\n" + ...
+        "\tWAirframe = %.1f oz\n" + ...
         "\te = %.2f\n" + ...
         "\tCD0 = %.3f\n" + ...
         "\teta_prop = %d %%\n" + ...
@@ -253,11 +258,12 @@ fprintf("\tb = %.2f ft\n" + ...
         "\tinstalledThrustLosses = %d %%\n" + ...
         "\tflagApplyThrustLosses = %d\n" + ...
         "\tflagMakeExcessSurfPlots = %d\n" + ...
-        "\trho (of air) = %f slug/ft^3\n", b, S, AR, Wp, W, W0, e, CD0, eta_prop * 100, numMotors, installedThrustLosses, flagApplyThrustLosses, flagMakeExcessSurfPlots, rho);
+        "\trho (of air) = %f slug/ft^3\n", b, S, AR, Wp, WAirframe, e, CD0, eta_prop * 100, numMotors, installedThrustLosses, flagApplyThrustLosses, flagMakeExcessSurfPlots, rho);
 fprintf("\toperatingAltitude = %.1f ft\n" + ...
         "\tminCruiseToStallRatio = %.2f\n" + ...
         "\tdurationCruise = %.0f s\n" + ...
         "\tdurationMaxSpeed = %.0f s\n" + ...
+        "\tdurationTurning = %.0f s, turnBankAngleDeg = %.1f deg\n" + ...
         "\tnMaxStructural = %.2f\n" + ...
         "\tflagPlotTurnRate = %d\n" + ...
         "\tdescentAngleDeg = %.1f deg, descentSpeedRatio = %.2f\n" + ...
@@ -266,11 +272,10 @@ fprintf("\toperatingAltitude = %.1f ft\n" + ...
         "\ttFreeRoll = %.1f s, muLandingRoll = %.3f, CLLandingRoll = %.2f\n" + ...
         "\tflagReverseThrust = %d (reverseThrustFraction = %.2f)\n" + ...
         "\tflagDragPaddles = %d (on approach: %d), dCDDragPaddles = %.4f, dCLDragPaddles = %.3f\n" + ...
-        "\ttMission = %.0f s\n" + ...
         "\tDF = %.2f\n" + ...
         "\tfinalChargePct = %.0f %%\n" + ...
         "\tVServos = %.1f V\n" + ...
-        "\tetaBEC = %.2f\n", operatingAltitude, minCruiseToStallRatio, durationCruise, durationMaxSpeed, nMaxStructural, flagPlotTurnRate, descentAngleDeg, descentSpeedRatio, hObstacleLanding, approachAngleDeg, approachSpeedRatio, flareSpeedRatio, touchdownSpeedRatio, tFreeRoll, muLandingRoll, CLLandingRoll, flagReverseThrust, reverseThrustFraction, flagDragPaddles, flagDragPaddlesOnApproach, dCDDragPaddles, dCLDragPaddles, tMission, DF, finalChargePct, VServos, etaBEC);
+        "\tetaBEC = %.2f\n", operatingAltitude, minCruiseToStallRatio, durationCruise, durationMaxSpeed, durationTurning, turnBankAngleDeg, nMaxStructural, flagPlotTurnRate, descentAngleDeg, descentSpeedRatio, hObstacleLanding, approachAngleDeg, approachSpeedRatio, flareSpeedRatio, touchdownSpeedRatio, tFreeRoll, muLandingRoll, CLLandingRoll, flagReverseThrust, reverseThrustFraction, flagDragPaddles, flagDragPaddlesOnApproach, dCDDragPaddles, dCLDragPaddles, DF, finalChargePct, VServos, etaBEC);
 
 %% 2) Read in data from configs
 fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
@@ -283,10 +288,10 @@ propellerConfigName = "APC_10x5E";
 ESCConfigName = "Aerostar_RVS_G2_30A";
 wingBodySimConfigName = "VSPAERO_v6"; % only read if an aeroCases entry uses it
 receiverConfigName = "FrSky_Archer_R10Plus";
-batteryConfigName = "Spektrum_2200mAh_3S_30C";
+batteryConfigName = "Powerhobby_3000mAh_3S_30C";
 % Servo configs from servo.txt, same order as servoCounts and servoDutyCycles
 % in section 1. PLACEHOLDER names, replace them with real configs
-servoConfigNames = ["HS55", "HS55", "MG996R"];
+servoConfigNames = ["MG996R", "HS55", "HS55", "HS55", "HS55"];
 % Print statements
 fprintf("Read airfoil config data for:\n\t");
 disp(airfoilConfigName);
@@ -309,6 +314,18 @@ end
 airfoil = Airfoil(airfoilConfigName);
 motorPropAssy = MotorPropAssy(motorConfigName, propellerConfigName);
 esc = ESC(ESCConfigName);
+if flagCalibratePowertrain
+    motorPropAssy = motorPropAssy.calibratePowertrain();
+    calConfigs = string(fieldnames(motorPropAssy.perfData));
+    for k = 1:numel(calConfigs)
+        cal = motorPropAssy.perfData.(calConfigs(k)).calibration;
+        fprintf("Powertrain (ESC to prop) calibrated to bench test (%s): REff = %.4f ohm (motor config R %.4f), IoEff = %.2f A (motor config Io %.2f)\n", ...
+            calConfigs(k), cal.REff, motorPropAssy.motor.R, cal.IoEff, motorPropAssy.motor.I_o);
+    end
+    clear calConfigs cal k
+else
+    fprintf("Powertrain not calibrated, using config R and I_o with ESC efficiency %.2f\n", esc.eta);
+end
 receiver = Receiver(receiverConfigName);
 battery = Battery(batteryConfigName);
 servos = Servo(servoConfigNames, servoDutyCycles);
@@ -321,6 +338,23 @@ if usesWingBodySim
 else
     wingBodySim = [];
 end
+
+% Takeoff weight: airframe plus every prop and power system component.
+% Everything from here on uses these totals
+kgToOz = 35.274; % oz/kg
+WServosKg = sum(servoCounts(:) .* [servos.W]'); % kg
+WPowerPlant = ((motorPropAssy.W + esc.W) * numMotors + WServosKg + receiver.W + battery.W) * kgToOz; % oz
+if ~isfinite(WPowerPlant)
+    error("A component config is missing its weight, W");
+end
+W = (WAirframe + WPowerPlant) / 16; % lbf, with payload
+W0 = W - Wp; % lbf, without payload
+geom.W = W;
+geom.W0 = W0;
+geom_SI.W = W * N_per_lbf;
+geom_SI.W0 = W0 * N_per_lbf;
+fprintf("Prop and power system weighs %.2f oz\n", WPowerPlant);
+fprintf("Takeoff weight is %.2f lbf with payload, %.2f lbf without\n", W, W0);
 
 % Section 3 is unchanged (a0, alpha_L0 and the cl/cd arrays are still used by cruise method 2).
 
@@ -384,6 +418,10 @@ if usesWingBodySim
 end
 for ia = 1:numel(aeroModels)
     disp(aeroModels{ia});
+end
+
+if flagCalcTrace
+    traceInputs;
 end
 
 %% 4) Excess Thrust and Power Envelope Analysis
@@ -570,7 +608,7 @@ for ir = 1:numel(caseResults)
     fprintf("  Takeoff distance  = %.1f ft (ground roll + rotation %.1f ft, transition %.1f ft)\n", distTakeoff, distGroundroll, sTransition);
     fprintf("  tTakeoff          = %.2f s (ground roll %.2f s, rotation %.2f s, transition %.2f s)\n", tTakeoff, tGroundroll, tRotation, tTransition);
     fprintf("  Transition gains %.1f ft of height\n", hTransition);
-    PerformanceUtils.printPowerState(PStateTakeoff);
+    PerformanceUtils.printPowerState(PStateTakeoff, motorPropAssy.motor, esc, battery);
 
     %% 6ii) Climb Speed & Thrust Analysis
     fprintf("\n<strong>Climb Analysis</strong>\n");
@@ -601,7 +639,7 @@ for ir = 1:numel(caseResults)
         fprintf("  Thrust            = %.3f lbf\n", PStateClimb.TUsed / N_per_lbf);
         fprintf("  Climb height      = %.1f ft (operating altitude %.1f ft, minus %.1f ft from the transition)\n", hClimb, operatingAltitude, hTransition);
         fprintf("  tClimb            = %.2f s\n", tClimb);
-        PerformanceUtils.printPowerState(PStateClimb);
+        PerformanceUtils.printPowerState(PStateClimb, motorPropAssy.motor, esc, battery);
     else
         warning("No excess thrust to climb at or above 1.2 Vstall (%s)", thisWeightCaseName);
         fprintf("  Can't climb, climb time and energy are NaN\n");
@@ -658,7 +696,7 @@ for ir = 1:numel(caseResults)
             "  Cruise/Stall      = %.3f\n" + ...
             "  Thrust            = %.4f lbf\n" + ...
             "  durationCruise    = %.0f s\n", alphaCruise * 180 / pi, CLCruise, LDCruise, bestLD.LD, vCruise, cruiseToStallRatio, TCruise, durationCruise);
-    PerformanceUtils.printPowerState(PStateCruise);
+    PerformanceUtils.printPowerState(PStateCruise, motorPropAssy.motor, esc, battery);
 
     %% 6iv) Max Speed Speed & Thrust Analysis
     fprintf("\n<strong>Max Speed Analysis</strong>\n");
@@ -689,7 +727,7 @@ for ir = 1:numel(caseResults)
         fprintf("  Max speed         = %.2f ft/s (%.2f x Vstall) at max RPM %.0f RPM\n", vMax, vMax / vStall, RPMArray(end));
         fprintf("  Thrust            = %.2f lbf\n", TMax / N_per_lbf);
         fprintf("  durationMaxSpeed  = %.0f s\n", durationMaxSpeed);
-        PerformanceUtils.printPowerState(PStateMax);
+        PerformanceUtils.printPowerState(PStateMax, motorPropAssy.motor, esc, battery);
     end
 
     %% 6v) Level Turn Analysis
@@ -755,6 +793,37 @@ for ir = 1:numel(caseResults)
         legend(axTurn, "Location", "best");
     end
 
+    %% Turning mode power, for section 7
+    % Level turn at turnBankAngleDeg, flown at cruise speed, or faster if
+    % needed to stay 1.2x above the stall speed in the turn. Thrust equals
+    % the drag at the turn's higher CL
+    if turnBankAngleDeg <= 0 || turnBankAngleDeg >= 90
+        error("turnBankAngleDeg must be between 0 and 90 deg");
+    end
+    nTurning = 1 / cosd(turnBankAngleDeg); % load factor
+    if nTurning > nMaxStructural
+        warning("Turning load factor %.2f is over the structural limit %.2f (%s)", nTurning, nMaxStructural, thisWeightCaseName);
+    end
+    vTurning = max(vCruise, 1.2 * vStall * sqrt(nTurning)); % ft/s
+    qTurning = 0.5 * rho * vTurning^2; % lbf/ft^2
+    CLTurning = nTurning * W_lbf / (qTurning * S);
+    CDTurning = aero.CDofCL(CLTurning);
+    TTurning = CDTurning * qTurning * S; % lbf
+    PStateTurning = PerformanceUtils.powerState(motorPropAssy, bc, vTurning / ft_per_m, TTurning * N_per_lbf, esc, numMotors = numMotors, thrustLossFraction = totalThrustLosses);
+    psiDotTurning = g0 * sqrt(nTurning^2 - 1) / vTurning * 180 / pi; % deg/s
+    RTurning = vTurning^2 / (g0 * sqrt(nTurning^2 - 1)); % ft
+    fprintf("  Turning mode (%.1f deg bank, n = %.2f):\n", turnBankAngleDeg, nTurning);
+    fprintf("    Speed           = %.2f ft/s (%.2f x Vstall)\n", vTurning, vTurning / vStall);
+    fprintf("    CL              = %.3f\n", CLTurning);
+    fprintf("    Thrust          = %.3f lbf\n", TTurning);
+    fprintf("    Turn rate       = %.1f deg/s, radius %.1f ft\n", psiDotTurning, RTurning);
+    fprintf("    durationTurning = %.0f s\n", durationTurning);
+    if PStateTurning.feasible
+        PerformanceUtils.printPowerState(PStateTurning, motorPropAssy.motor, esc, battery);
+    else
+        warning("Turning mode is outside the propulsion system's capability (%s)", thisWeightCaseName);
+    end
+
     %% 6vi) Descent Speed & Thrust Analysis
     fprintf("\n<strong>Descent Analysis</strong>\n");
     % Steady descent from operatingAltitude down to the obstacle height the
@@ -801,7 +870,7 @@ for ir = 1:numel(caseResults)
     fprintf("  tDescent          = %.2f s\n", tDescent);
     if flagDescentPowered
         fprintf("  Thrust            = %.3f lbf\n", TDescentReq);
-        PerformanceUtils.printPowerState(PStateDescent);
+        PerformanceUtils.printPowerState(PStateDescent, motorPropAssy.motor, esc, battery);
     else
         fprintf("  Unpowered glide, thrust needed for %.2f deg would be negative (%.3f lbf)\n", descentAngleDeg, TDescentReq);
     end
@@ -897,22 +966,26 @@ for ir = 1:numel(caseResults)
     fprintf("  Drag paddles: %s (approach: %s), reverse thrust: %s\n", string(flagDragPaddles), string(flagPaddlesApproach), string(flagReverseThrust));
     if flagApproachPowered
         fprintf("  Approach thrust   = %.3f lbf\n", TApproachReq);
-        PerformanceUtils.printPowerState(PStateApproach);
+        PerformanceUtils.printPowerState(PStateApproach, motorPropAssy.motor, esc, battery);
     else
         fprintf("  Unpowered approach, thrust needed for %.2f deg would be negative (%.3f lbf)\n", approachAngleDeg, TApproachReq);
     end
     if flagReverseThrust
         fprintf("  Reverse thrust    = %.3f lbf (%.2f x max forward thrust at 0.7 Vtouchdown)\n", TReverse, reverseThrustFraction);
         fprintf("  Reverse power state (assumed full throttle):\n");
-        PerformanceUtils.printPowerState(PStateReverse);
+        PerformanceUtils.printPowerState(PStateReverse, motorPropAssy.motor, esc, battery);
+    end
+
+    if flagCalcTrace
+        traceModes;
     end
 
     %% Store mode results for the power consumption section (7)
     % PAvg is the time-averaged battery power of the mode, PPeak the worst
     % instantaneous battery power within it
-    modeNames = ["Takeoff", "Climb", "Cruise", "Max speed", "Descent", "Landing"];
-    modeDurations = [tTakeoff, tClimb, durationCruise, durationMaxSpeed, tDescent, tLanding]; % s
-    modePAvg = [PStateTakeoff.PBattery, PStateClimb.PBattery, PStateCruise.PBattery, PStateMax.PBattery, PBatteryDescent, PAvgLanding]; % W
+    modeNames = ["Takeoff", "Climb", "Cruise", "Max speed", "Turning", "Descent", "Landing"];
+    modeDurations = [tTakeoff, tClimb, durationCruise, durationMaxSpeed, durationTurning, tDescent, tLanding]; % s
+    modePAvg = [PStateTakeoff.PBattery, PStateClimb.PBattery, PStateCruise.PBattery, PStateMax.PBattery, PStateTurning.PBattery, PBatteryDescent, PAvgLanding]; % W
     modePPeak = modePAvg;
     modePPeak(end) = PPeakLanding;
     caseResults(ir).modes = struct("name", modeNames, "duration", modeDurations, "PAvg", modePAvg, "PPeak", modePPeak);
@@ -941,11 +1014,7 @@ PServosTotal = sum(servoCounts(:) .* PServoEach(:)); % W
 % than they use
 PControls = (PReceiver + PServosTotal) / etaBEC; % W from the battery
 fprintf("Control system draws %.3f W (%.3f W receiver + %.3f W servos, over BEC efficiency %.2f) from the battery\n", PControls, PReceiver, PServosTotal, etaBEC);
-% Power plant weight and capability
-kgToOz = 35.274; % oz/kg
-WServosKg = sum(servoCounts(:) .* [servos.W]'); % kg
-WPowerPlant = ((motorPropAssy.W + esc.W) * numMotors + WServosKg + receiver.W + battery.W) * kgToOz; % oz
-fprintf("Power plant weighs %.2f oz\n", WPowerPlant);
+% Power plant capability
 fprintf("Battery can supply %.2f A (%.0f W) continuously\n", battery.IMaxContinuous, battery.PMaxContinuous);
 
 for ir = 1:numel(caseResults)
@@ -972,31 +1041,21 @@ for ir = 1:numel(caseResults)
     PAvgPropCalc = EPropCalc / tCalc * 3600; % W
     fprintf("  %-10s %8.1f s %8.1f W %9.3f Wh\n", "Total", tCalc, PAvgPropCalc, EPropCalc);
 
-    %% 7ii) Mission energy, calculated modes vs. tMission
+    %% 7ii) Mission energy
+    % The mission is the modes above, with the control system on throughout
     fprintf("\n<strong>Mission Energy</strong>\n");
-    % If tMission is longer than the sum of the modes, the rest of the
-    % mission is assumed to draw the average propulsion power of the modes
-    tMissionEff = max(tMission, tCalc); % s
-    if tMission < tCalc
-        warning("tMission %.0f s is shorter than the %.0f s the modes add up to (%s), using the calculated time", tMission, tCalc, thisWeightCaseName);
-    end
-    EPropMission = EPropCalc + PAvgPropCalc * (tMissionEff - tCalc) / 3600; % Wh
-    EControlsCalc = PControls * tCalc / 3600; % Wh
-    EControlsMission = PControls * tMissionEff / 3600; % Wh
-    ETotalCalc = EPropCalc + EControlsCalc; % Wh
-    ETotalMission = EPropMission + EControlsMission; % Wh
-    PAvgTotalCalc = ETotalCalc / tCalc * 3600; % W
-    PAvgTotalMission = ETotalMission / tMissionEff * 3600; % W
-    fprintf("  %-26s %14s %14s\n", "", "Calculated", "tMission");
-    fprintf("  %-26s %12.1f s %12.1f s\n", "Duration", tCalc, tMissionEff);
-    fprintf("  %-26s %12.3f Wh %11.3f Wh\n", "Propulsion energy", EPropCalc, EPropMission);
-    fprintf("  %-26s %12.3f Wh %11.3f Wh\n", "Control system energy", EControlsCalc, EControlsMission);
-    fprintf("  %-26s %12.3f Wh %11.3f Wh\n", "Total energy", ETotalCalc, ETotalMission);
-    fprintf("  %-26s %13.1f W %13.1f W\n", "Total average power", PAvgTotalCalc, PAvgTotalMission);
+    EControls = PControls * tCalc / 3600; % Wh
+    ETotal = EPropCalc + EControls; % Wh
+    PAvgTotal = ETotal / tCalc * 3600; % W
+    fprintf("  %-26s %12.1f s\n", "Duration", tCalc);
+    fprintf("  %-26s %12.3f Wh\n", "Propulsion energy", EPropCalc);
+    fprintf("  %-26s %12.3f Wh\n", "Control system energy", EControls);
+    fprintf("  %-26s %12.3f Wh\n", "Total energy", ETotal);
+    fprintf("  %-26s %12.1f W\n", "Total average power", PAvgTotal);
 
     %% 7iii) Battery capacity and current
     fprintf("\n<strong>Battery Capacity and Current</strong>\n");
-    ERequired = DF * ETotalMission; % Wh, with design factor
+    ERequired = DF * ETotal; % Wh, with design factor
     capacityRequired = ERequired / VBattery * 1000; % mAh
     fprintf("  Required capacity with design factor %.2f = %.3f Wh (%.0f mAh), battery has %.2f Wh (%.0f mAh)\n", DF, ERequired, capacityRequired, battery.energy, battery.capacity);
     if capacityRequired > battery.capacity
@@ -1011,9 +1070,11 @@ for ir = 1:numel(caseResults)
     end
     fprintf("  Power plant rating %.2f W/lbf (battery max continuous power over weight)\n", battery.PMaxContinuous / W_lbf);
 
-    caseResults(ir).power = struct("tCalc", tCalc, "tMissionEff", tMissionEff, "EPropCalc", EPropCalc, ...
-        "EPropMission", EPropMission, "ETotalCalc", ETotalCalc, "ETotalMission", ETotalMission, ...
-        "PAvgTotalCalc", PAvgTotalCalc, "PAvgTotalMission", PAvgTotalMission, "PControls", PControls);
+    caseResults(ir).power = struct("tCalc", tCalc, "EPropCalc", EPropCalc, ...
+        "ETotal", ETotal, "PAvgTotal", PAvgTotal, "PControls", PControls);
+    if flagCalcTrace
+        tracePower;
+    end
 end
 
 %% 8) Bonus Characteristics
@@ -1053,17 +1114,21 @@ for ir = 1:numel(caseResults)
 
     %% 8ii) Max Thrust Propulsion Mode
     fprintf("\n<strong>Max Thrust Mode</strong>\n");
-    % Most thrust the propulsion system can deliver, static and at stall speed
+    % Thrust at the highest the propulsion system can run (up to full throttle
+    % or the motor/prop RPMmax), standing still and at stall speed
     PStateStatic = PerformanceUtils.maxThrustState(motorPropAssy, bc, 0, esc, ...
         numMotors = numMotors, thrustLossFraction = totalThrustLosses);
     fprintf("  Static (0 ft/s):\n");
     fprintf("    Thrust          = %.3f lbf (T/W = %.3f)\n", PStateStatic.TUsed / N_per_lbf, PStateStatic.TUsed / N_per_lbf / W_lbf);
-    PerformanceUtils.printPowerState(PStateStatic);
+    PerformanceUtils.printPowerState(PStateStatic, motorPropAssy.motor, esc, battery);
     PStateMaxStall = PerformanceUtils.maxThrustState(motorPropAssy, bc, vStall / ft_per_m, esc, ...
         numMotors = numMotors, thrustLossFraction = totalThrustLosses);
     fprintf("  At stall speed (%.2f ft/s):\n", vStall);
     fprintf("    Thrust          = %.3f lbf (T/W = %.3f)\n", PStateMaxStall.TUsed / N_per_lbf, PStateMaxStall.TUsed / N_per_lbf / W_lbf);
-    PerformanceUtils.printPowerState(PStateMaxStall);
+    PerformanceUtils.printPowerState(PStateMaxStall, motorPropAssy.motor, esc, battery);
+    if flagCalcTrace
+        traceBonus;
+    end
 end
 
 %% 9) Endurance Estimate
@@ -1077,8 +1142,14 @@ for ir = 1:numel(caseResults)
     modes = caseResults(ir).modes;
     fprintf("\n========== %s ==========\n", caseResults(ir).name);
     % Flying the mission profile over and over
-    fprintf("  Mission profile (%.0f s, %.1f W average): %.1f min, or %.2f missions per charge\n", pw.tMissionEff, pw.PAvgTotalMission, EUsable / pw.PAvgTotalMission * 60, EUsable / pw.ETotalMission);
+    fprintf("  Mission profile (%.0f s, %.1f W average): %.1f min, or %.2f missions per charge\n", pw.tCalc, pw.PAvgTotal, EUsable / pw.PAvgTotal * 60, EUsable / pw.ETotal);
     % Cruising the whole time
     PCruiseTotal = modes.PAvg(modes.name == "Cruise") + pw.PControls; % W
     fprintf("  Cruise the whole time (%.1f W): %.1f min\n", PCruiseTotal, EUsable / PCruiseTotal * 60);
+    if flagCalcTrace
+        traceEndurance;
+    end
+end
+if flagCalcTrace
+    tracer.close();
 end
