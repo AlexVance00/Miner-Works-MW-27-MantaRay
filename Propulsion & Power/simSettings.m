@@ -97,6 +97,7 @@ settings.operatingAltitude = 200; % ft
 settings.durationCruise = 567; % s
 settings.durationMaxSpeed = 120; % s
 settings.durationTurning = 60; % s, total time spent turning, placeholder
+settings.tPayloadDrop = 465; % s after the start of takeoff that the payload is dropped, placeholder
 settings.turnBankAngleDeg = 45; % deg, bank angle of the level turn used for the turning power
 % Level turns (source [2])
 settings.nMaxStructural = 3; % structural load factor limit, placeholder

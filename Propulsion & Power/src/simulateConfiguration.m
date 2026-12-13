@@ -25,7 +25,9 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %   6) Flight modes, each giving speed, thrust and battery power:
 %        i) Takeoff      ii) Climb      iii) Cruise      iv) Max speed
 %        v) Turning      vi) Descent    vii) Landing
-%   7) Mission energy: propulsion energy by mode, plus the receiver and
+%   7) Mission energy: first combines the payload and no-payload cases
+%       into the payload drop mission (the main case), then gives each
+%       case's propulsion energy by mode, plus the receiver and
 %       servos, and checks against battery capacity and current
 %   8) Bonus characteristics: best glide, min sink, and max thrust
 %       (static and at stall speed)
@@ -79,6 +81,10 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %       at load factor 1.2. Free roll lasts tFreeRoll with no deceleration.
 %       Braking has constant CL (CLLandingRoll), CD and reverse thrust, and
 %       is integrated exactly from touchdown speed to a stop
+%  13) Payload drop: the modes are flown in the order of section 6, and
+%       the drop is instant. Before it the aircraft flies as the payload
+%       case, after it as the no-payload case (its own speeds and powers).
+%       The mode the drop happens in is split by time
 % -------------------------------------------------------------------------
 % Comments
 %   1) Sources are referenced as 'source [#]' or similar
@@ -121,6 +127,7 @@ operatingAltitude = settings.operatingAltitude;
 durationCruise = settings.durationCruise;
 durationMaxSpeed = settings.durationMaxSpeed;
 durationTurning = settings.durationTurning;
+tPayloadDrop = settings.tPayloadDrop;
 turnBankAngleDeg = settings.turnBankAngleDeg;
 nMaxStructural = settings.nMaxStructural;
 flagPlotTurnRate = settings.flagPlotTurnRate;
@@ -210,6 +217,7 @@ fprintf("\toperatingAltitude = %.1f ft\n" + ...
         "\tfinalChargePct = %.0f %%\n" + ...
         "\tVServos = %.1f V\n" + ...
         "\tetaBEC = %.2f\n", operatingAltitude, minCruiseToStallRatio, durationCruise, durationMaxSpeed, durationTurning, turnBankAngleDeg, nMaxStructural, flagPlotTurnRate, descentAngleDeg, descentSpeedRatio, hObstacleLanding, approachAngleDeg, approachSpeedRatio, flareSpeedRatio, touchdownSpeedRatio, tFreeRoll, muLandingRoll, CLLandingRoll, CLTakeoffRoll, flagReverseThrust, reverseThrustFraction, flagDragPaddles, flagDragPaddlesOnApproach, dCDDragPaddles, dCLDragPaddles, DF, finalChargePct, VServos, etaBEC);
+fprintf("\ttPayloadDrop = %.0f s\n", tPayloadDrop);
 
 %% 2) Read in data from configs
 fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
@@ -356,7 +364,7 @@ end
 bc = bcs(1);
 
 % Weight cases, in lbf. Add entries to run more
-weightCases = struct("name", {"Payload", "No payload"}, "W", {W, W0});
+weightCases = struct("name", {"Payload throughout", "No payload throughout"}, "W", {W, W0});
 % One flat list of results, one entry per aero model x weight case
 caseResults = struct("name", {}, "aero", {}, "W", {}, "vStall", {}, "available", {}, "req", {}, "excess", {});
 ir = 0;
@@ -367,6 +375,9 @@ for ia = 1:numel(aeroModels)
         % Weight cases are in lbf, PerformanceUtils works in N
         W_SI = weightCases(iw).W * N_per_lbf; % lbf to N
         caseResults(ir).name = aero.label + " | " + weightCases(iw).name;
+        caseResults(ir).weightCase = weightCases(iw).name;
+        caseResults(ir).aeroIndex = ia;
+        caseResults(ir).isDropCase = false;
         fprintf("\n========== %s ==========\n", caseResults(ir).name);
         fprintf("Max CL is %.4f\n", aero.CLmax);
         caseResults(ir).aero = aero;
@@ -784,6 +795,7 @@ for ir = 1:numel(caseResults)
         PerformanceUtils.printPowerState(PStateDescent, motorPropAssy.motor, esc, battery);
     else
         fprintf("  Unpowered glide, thrust needed for %.2f deg would be negative (%.3f lbf)\n", descentAngleDeg, TDescentReq);
+        fprintf("\tRPM = 0 (motors off)\n\tThrottle = 0.0 %%\n\tBattery power = 0.0 W\n\tBattery current = 0.00 A\n");
     end
 
     %% 6vii) Landing Speed & Thrust Analysis
@@ -880,6 +892,7 @@ for ir = 1:numel(caseResults)
         PerformanceUtils.printPowerState(PStateApproach, motorPropAssy.motor, esc, battery);
     else
         fprintf("  Unpowered approach, thrust needed for %.2f deg would be negative (%.3f lbf)\n", approachAngleDeg, TApproachReq);
+        fprintf("\tRPM = 0 (motors off)\n\tThrottle = 0.0 %%\n\tBattery power = 0.0 W\n\tBattery current = 0.00 A\n");
     end
     if flagReverseThrust
         fprintf("  Reverse thrust    = %.3f lbf (%.2f x max forward thrust at 0.7 Vtouchdown)\n", TReverse, reverseThrustFraction);
@@ -948,6 +961,80 @@ EUsable = battery.energy * (1 - finalChargePct / 100); % Wh
 % Power plant capability
 fprintf("Battery can supply %.2f A (%.0f W) continuously\n", battery.IMaxContinuous, battery.PMaxContinuous);
 
+% Payload drop mission, the main case: flown with the payload until
+% tPayloadDrop, then without it. The modes are flown in the order of
+% section 6. The mode the drop happens in is split by the fraction of it
+% flown before the drop: that part at the payload case's power, the rest
+% at the no-payload case's. One drop case per aero model, listed first
+if tPayloadDrop < 0
+    error("tPayloadDrop must be 0 or more");
+end
+fprintf("\n");
+dropCases = caseResults([]);
+for ia = 1:numel(aeroModels)
+    iP = find([caseResults.aeroIndex] == ia & [caseResults.weightCase] == "Payload throughout");
+    iN = find([caseResults.aeroIndex] == ia & [caseResults.weightCase] == "No payload throughout");
+    modesP = caseResults(iP).modes;
+    modesN = caseResults(iN).modes;
+    numModes = numel(modesP.name);
+    % Fraction of each mode flown with the payload, along the payload timeline
+    fDrop = zeros(1, numModes);
+    tModeStart = zeros(1, numModes); % s
+    tStart = 0; % s
+    for k = 1:numModes
+        tModeStart(k) = tStart;
+        if tStart + modesP.duration(k) <= tPayloadDrop
+            fDrop(k) = 1;
+        elseif tStart < tPayloadDrop
+            fDrop(k) = (tPayloadDrop - tStart) / modesP.duration(k);
+        end
+        tStart = tStart + modesP.duration(k);
+    end
+    % Duration, energy and peak power of each mode: the payload part plus
+    % the no-payload part
+    durDrop = zeros(1, numModes); % s
+    EDrop = zeros(1, numModes); % Wh
+    PPeakDrop = zeros(1, numModes); % W
+    for k = 1:numModes
+        dP = modesP.duration(k);
+        dN = modesN.duration(k);
+        if fDrop(k) == 1
+            durDrop(k) = dP;
+            EDrop(k) = modesP.PAvg(k) * dP / 3600;
+            PPeakDrop(k) = modesP.PPeak(k);
+        elseif fDrop(k) == 0
+            durDrop(k) = dN;
+            EDrop(k) = modesN.PAvg(k) * dN / 3600;
+            PPeakDrop(k) = modesN.PPeak(k);
+        else
+            durDrop(k) = fDrop(k) * dP + (1 - fDrop(k)) * dN;
+            EDrop(k) = (fDrop(k) * dP * modesP.PAvg(k) + (1 - fDrop(k)) * dN * modesN.PAvg(k)) / 3600;
+            PPeakDrop(k) = max(modesP.PPeak(k), modesN.PPeak(k));
+        end
+    end
+    PAvgDrop = EDrop ./ durDrop * 3600; % W
+    PAvgDrop(durDrop == 0) = 0;
+    dropCase = caseResults(iP);
+    dropCase.name = caseResults(iP).aero.label + sprintf(" | Payload dropped at %.0f s", tPayloadDrop);
+    dropCase.weightCase = "Payload drop";
+    dropCase.isDropCase = true;
+    dropCase.modes = struct("name", modesP.name, "duration", durDrop, "PAvg", PAvgDrop, "PPeak", PPeakDrop);
+    dropCases(end+1) = dropCase; %#ok<AGROW>
+    iSplit = find(fDrop > 0 & fDrop < 1, 1);
+    if all(fDrop == 1)
+        warning("tPayloadDrop %.0f s is after the mission ends (%.0f s), so the payload is never dropped (%s)", tPayloadDrop, tStart, dropCase.name);
+    elseif ~isempty(iSplit)
+        fprintf("%s: dropped %.1f s into %s (%.0f %% of it flown with the payload)\n", dropCase.name, tPayloadDrop - tModeStart(iSplit), modesP.name(iSplit), fDrop(iSplit) * 100);
+    else
+        iFirst = find(fDrop == 0, 1);
+        fprintf("%s: dropped at the start of %s\n", dropCase.name, modesP.name(iFirst));
+    end
+    if flagCalcTrace
+        traceDrop;
+    end
+end
+caseResults = [dropCases, caseResults];
+
 for ir = 1:numel(caseResults)
     thisWeightCaseName = caseResults(ir).name;
     W_lbf = caseResults(ir).W / N_per_lbf; % lbf
@@ -1015,9 +1102,17 @@ end
 fprintf("\n<strong>---------- Bonus Characteristics ----------</strong>\n\n");
 % Not part of the mission, just interesting to know
 for ir = 1:numel(caseResults)
-    thisWeightCaseName = caseResults(ir).name;
+    if caseResults(ir).isDropCase
+        continue; % bonus characteristics are per weight, not per mission
+    end
     W_lbf = caseResults(ir).W / N_per_lbf; % lbf
     aero = caseResults(ir).aero;
+    % Labeled by weight only, since these don't depend on the mission
+    if caseResults(ir).weightCase == "Payload throughout"
+        thisWeightCaseName = aero.label + " | With payload";
+    else
+        thisWeightCaseName = aero.label + " | Without payload";
+    end
     vStall = caseResults(ir).vStall * ft_per_m; % ft/s
     fprintf("\n========== %s ==========\n", thisWeightCaseName);
 

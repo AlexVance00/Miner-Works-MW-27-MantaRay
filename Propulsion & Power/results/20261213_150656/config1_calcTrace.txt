@@ -110,7 +110,7 @@ DERIVED VALUES
   Note: CLmax = 0.828, the highest CL in the VSPAERO_v6 table
 
 ========================================================================
-MODE ANALYSES: wingBody lift, wingBody drag | Payload
+MODE ANALYSES: wingBody lift, wingBody drag | Payload throughout
 ========================================================================
 
 --- Weight and stall speed ---
@@ -864,7 +864,7 @@ MODE ANALYSES: wingBody lift, wingBody drag | Payload
       = 14.1962 W
 
 ========================================================================
-MODE ANALYSES: wingBody lift, wingBody drag | No payload
+MODE ANALYSES: wingBody lift, wingBody drag | No payload throughout
 ========================================================================
 
 --- Weight and stall speed ---
@@ -1618,6 +1618,58 @@ MODE ANALYSES: wingBody lift, wingBody drag | No payload
       = 13.814 W
 
 ========================================================================
+PAYLOAD DROP: wingBody lift, wingBody drag | Payload dropped at 465 s
+========================================================================
+  tPayloadDrop           = 465          s          (simSettings.m, from the start of takeoff)
+
+--- Takeoff ---
+  Note: Ends at 5.97269 s, before the drop: flown with the payload
+  E = PPayload * t / 3600
+      = 673.909 * 5.97269 / 3600
+      = 1.11807 Wh
+
+--- Climb ---
+  Note: Ends at 18.3662 s, before the drop: flown with the payload
+  E = PPayload * t / 3600
+      = 620.49 * 12.3935 / 3600
+      = 2.13613 Wh
+
+--- Cruise ---
+  f = (tDrop - tStart) / tPayload
+      = (465 - 18.3662) / 567
+      = 0.787714 
+  t = f * tPayload + (1 - f) * tNoPayload
+      = 0.787714 * 567 + (1 - 0.787714) * 567
+      = 567 s
+  E = (f * tPayload * PPayload + (1 - f) * tNoPayload * PNoPayload) / 3600
+      = (0.787714 * 567 * 122.544 + (1 - 0.787714) * 567 * 112.884) / 3600
+      = 18.9777 Wh
+
+--- Max speed ---
+  Note: After the drop: flown without the payload
+  E = PNoPayload * t / 3600
+      = 332.965 * 120 / 3600
+      = 11.0988 Wh
+
+--- Turning ---
+  Note: After the drop: flown without the payload
+  E = PNoPayload * t / 3600
+      = 152.667 * 60 / 3600
+      = 2.54445 Wh
+
+--- Descent ---
+  Note: After the drop: flown without the payload
+  E = PNoPayload * t / 3600
+      = 0 * 51.2131 / 3600
+      = 0 Wh
+
+--- Landing ---
+  Note: After the drop: flown without the payload
+  E = PNoPayload * t / 3600
+      = 13.814 * 36.5021 / 3600
+      = 0.140067 Wh
+
+========================================================================
 CONTROL SYSTEM POWER
 ========================================================================
   PReceiver = I * VBEC
@@ -1679,7 +1731,69 @@ CONTROL SYSTEM POWER
       = 6.81953 W
 
 ========================================================================
-ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload
+ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload dropped at 465 s
+========================================================================
+
+--- Propulsion energy by mode ---
+  E_Takeoff = P * t / 3600
+      = 673.909 * 5.97269 / 3600
+      = 1.11807 Wh
+  E_Climb = P * t / 3600
+      = 620.49 * 12.3935 / 3600
+      = 2.13613 Wh
+  E_Cruise = P * t / 3600
+      = 120.493 * 567 / 3600
+      = 18.9777 Wh
+  E_Maxspeed = P * t / 3600
+      = 332.965 * 120 / 3600
+      = 11.0988 Wh
+  E_Turning = P * t / 3600
+      = 152.667 * 60 / 3600
+      = 2.54445 Wh
+  E_Descent = P * t / 3600
+      = 0 * 51.2131 / 3600
+      = 0 Wh
+  E_Landing = P * t / 3600
+      = 13.814 * 36.5021 / 3600
+      = 0.140067 Wh
+  tCalc = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 5.97269 + 12.3935 + 567 + 120 + 60 + 51.2131 + 36.5021
+      = 853.081 s
+  EProp = x1 + x2 + x3 + x4 + x5 + x6 + x7
+      = 1.11807 + 2.13613 + 18.9777 + 11.0988 + 2.54445 + 0 + 0.140067
+      = 36.0152 Wh
+
+--- Mission totals and battery ---
+  EControls = PControls * tCalc / 3600
+      = 6.81953 * 853.081 / 3600
+      = 1.616 Wh
+  ETotal = EProp + EControls
+      = 36.0152 + 1.616
+      = 37.6312 Wh
+  PAvgTotal = ETotal / tCalc * 3600
+      = 37.6312 / 853.081 * 3600
+      = 158.804 W
+  batteryEnergy = capacity / 1000 * V_pack
+      = 6000 / 1000 * 11.1
+      = 66.6 Wh
+  ERequired = DF * ETotal
+      = 1.05 * 37.6312
+      = 39.5128 Wh
+  capacityRequired = ERequired / V_pack * 1000
+      = 39.5128 / 11.1 * 1000
+      = 3559.71 mAh
+  IMaxContinuous = CRate * capacity / 1000
+      = 80 * 6000 / 1000
+      = 480 A
+  PPeakTotal = PPeakMode + PControls
+      = 673.909 + 6.81953
+      = 680.729 W
+  IPeakTotal = PPeakTotal / V_pack
+      = 680.729 / 11.1
+      = 61.3269 A
+
+========================================================================
+ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload throughout
 ========================================================================
 
 --- Propulsion energy by mode ---
@@ -1741,7 +1855,7 @@ ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload
       = 61.3269 A
 
 ========================================================================
-ENERGY AND BATTERY: wingBody lift, wingBody drag | No payload
+ENERGY AND BATTERY: wingBody lift, wingBody drag | No payload throughout
 ========================================================================
 
 --- Propulsion energy by mode ---
@@ -1803,7 +1917,7 @@ ENERGY AND BATTERY: wingBody lift, wingBody drag | No payload
       = 61.4679 A
 
 ========================================================================
-GLIDE AND MAX THRUST: wingBody lift, wingBody drag | Payload
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | With payload
 ========================================================================
 
 --- Best glide ---
@@ -1967,7 +2081,7 @@ GLIDE AND MAX THRUST: wingBody lift, wingBody drag | Payload
       = 0 W
 
 ========================================================================
-GLIDE AND MAX THRUST: wingBody lift, wingBody drag | No payload
+GLIDE AND MAX THRUST: wingBody lift, wingBody drag | Without payload
 ========================================================================
 
 --- Best glide ---
@@ -2131,7 +2245,26 @@ GLIDE AND MAX THRUST: wingBody lift, wingBody drag | No payload
       = 0 W
 
 ========================================================================
-ENDURANCE: wingBody lift, wingBody drag | Payload
+ENDURANCE: wingBody lift, wingBody drag | Payload dropped at 465 s
+========================================================================
+  EUsable = batteryEnergy * (1 - finalChargePct / 100)
+      = 66.6 * (1 - 20 / 100)
+      = 53.28 Wh
+  endurance = EUsable / (DF * PAvgTotal) * 60
+      = 53.28 / (1.05 * 158.804) * 60
+      = 19.1719 min
+  missions = EUsable / ERequired
+      = 53.28 / 39.5128
+      = 1.34842 
+  PCruiseTotal = PCruise + PControls
+      = 120.493 + 6.81953
+      = 127.313 W
+  cruiseEndurance = EUsable / (DF * PCruiseTotal) * 60
+      = 53.28 / (1.05 * 127.313) * 60
+      = 23.9141 min
+
+========================================================================
+ENDURANCE: wingBody lift, wingBody drag | Payload throughout
 ========================================================================
   EUsable = batteryEnergy * (1 - finalChargePct / 100)
       = 66.6 * (1 - 20 / 100)
@@ -2150,7 +2283,7 @@ ENDURANCE: wingBody lift, wingBody drag | Payload
       = 23.535 min
 
 ========================================================================
-ENDURANCE: wingBody lift, wingBody drag | No payload
+ENDURANCE: wingBody lift, wingBody drag | No payload throughout
 ========================================================================
   EUsable = batteryEnergy * (1 - finalChargePct / 100)
       = 66.6 * (1 - 20 / 100)
