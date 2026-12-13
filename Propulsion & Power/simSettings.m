@@ -32,12 +32,11 @@ settings.configs.ESC = "Aerostar_RVS_G2_40A"; % was Aerostar_RVS_G2_30A
 settings.configs.wingBody = "VSPAERO_v6"; % only read if an aeroCases entry uses it
 settings.configs.receiver = "FrSky_Archer_R10Plus";
 settings.configs.battery = "LiperiorEndurance_6000mAh_3S_80C";
-% Servos: one cell per configuration. Entries in each: 6 control surface, 3
-% bay door, 3 LG fold-down, 1 payload release, 1 front LG steering, *3 LG
-% extender servos (currently not modeling)
-settings.configs.servos = {["MG996R", "MG90S", "MG90S", "MG90S", "MG90S"]};
-settings.configs.servoCounts = {[6, 3, 3, 1, 1]}; % how many of each servo
-settings.configs.servoDutyCycles = {[0.05, 0.01, 0.01, 0.01, 0.01]}; % fraction of time each is under load
+% Servos: one cell per configuration. Entries in each: 2 control surface, 1
+% bay door, 1 payload release, 1 front LG steering
+settings.configs.servos = {["MG996R", "MG90S", "MG90S", "MG90S"]};
+settings.configs.servoCounts = {[2, 1, 1, 1]}; % how many of each servo
+settings.configs.servoDutyCycles = {[0.05, 0.01, 0.01, 0.01]}; % fraction of time each is under load
 
 %% Aircraft, mission and analysis inputs
 % Aircraft geometry and weights
@@ -117,6 +116,7 @@ settings.touchdownSpeedRatio = 1.15; % touchdown speed / Vstall (source [2])
 settings.tFreeRoll = 1; % s, free roll after touchdown before braking, no deceleration (source [2])
 settings.muLandingRoll = 0.04; % ground friction coefficient on rollout. Source [2]: 0.3 to 0.5 with wheel brakes
 settings.CLLandingRoll = 0.3; % CL on the ground during rollout (aircraft on its wheels), placeholder
+settings.CLTakeoffRoll = 0.3; % CL on the ground during the takeoff roll (aircraft on its wheels), placeholder
 % Reverse thrust (ESC supports it)
 settings.flagReverseThrust = false; % include reverse thrust during the braking roll
 settings.reverseThrustFraction = 0.4; % reverse thrust as a fraction of max forward thrust at the same speed,

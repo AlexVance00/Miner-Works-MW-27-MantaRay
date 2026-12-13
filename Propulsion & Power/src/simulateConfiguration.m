@@ -67,6 +67,18 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %       otherwise
 %  10) The servos are powered through the receiver, which is fed by
 %       numBECsToReceiver ESC BECs. The receiver itself adds no current limit
+%  11) Takeoff (source [2]): liftoff at 1.1 Vstall. The ground roll has
+%       constant acceleration, with thrust held at its value at 0.7 vTakeoff,
+%       lift and drag at the average q (at 0.7 vTakeoff) and CLTakeoffRoll,
+%       and rolling friction 0.04 (firm dirt). Rotation takes 1 s and covers
+%       3 vTakeoff. The transition is a circular pull-up at 1.15 Vstall and
+%       load factor 1.2, up to the steepest climb angle at or above 1.2 Vstall
+%  12) Landing (source [2] sec. 17.9): approach, flare and touchdown
+%       speeds are fixed multiples of Vstall. The approach is straight, from
+%       hObstacleLanding at approachAngleDeg, and the flare is a circular arc
+%       at load factor 1.2. Free roll lasts tFreeRoll with no deceleration.
+%       Braking has constant CL (CLLandingRoll), CD and reverse thrust, and
+%       is integrated exactly from touchdown speed to a stop
 % -------------------------------------------------------------------------
 % Comments
 %   1) Sources are referenced as 'source [#]' or similar
@@ -122,6 +134,7 @@ touchdownSpeedRatio = settings.touchdownSpeedRatio;
 tFreeRoll = settings.tFreeRoll;
 muLandingRoll = settings.muLandingRoll;
 CLLandingRoll = settings.CLLandingRoll;
+CLTakeoffRoll = settings.CLTakeoffRoll;
 flagReverseThrust = settings.flagReverseThrust;
 reverseThrustFraction = settings.reverseThrustFraction;
 flagDragPaddles = settings.flagDragPaddles;
@@ -190,13 +203,13 @@ fprintf("\toperatingAltitude = %.1f ft\n" + ...
         "\tdescentAngleDeg = %.1f deg, descentSpeedRatio = %.2f\n" + ...
         "\thObstacleLanding = %.1f ft, approachAngleDeg = %.1f deg\n" + ...
         "\tapproachSpeedRatio = %.2f, flareSpeedRatio = %.2f, touchdownSpeedRatio = %.2f\n" + ...
-        "\ttFreeRoll = %.1f s, muLandingRoll = %.3f, CLLandingRoll = %.2f\n" + ...
+        "\ttFreeRoll = %.1f s, muLandingRoll = %.3f, CLLandingRoll = %.2f, CLTakeoffRoll = %.2f\n" + ...
         "\tflagReverseThrust = %d (reverseThrustFraction = %.2f)\n" + ...
         "\tflagDragPaddles = %d (on approach: %d), dCDDragPaddles = %.4f, dCLDragPaddles = %.3f\n" + ...
         "\tDF = %.2f\n" + ...
         "\tfinalChargePct = %.0f %%\n" + ...
         "\tVServos = %.1f V\n" + ...
-        "\tetaBEC = %.2f\n", operatingAltitude, minCruiseToStallRatio, durationCruise, durationMaxSpeed, durationTurning, turnBankAngleDeg, nMaxStructural, flagPlotTurnRate, descentAngleDeg, descentSpeedRatio, hObstacleLanding, approachAngleDeg, approachSpeedRatio, flareSpeedRatio, touchdownSpeedRatio, tFreeRoll, muLandingRoll, CLLandingRoll, flagReverseThrust, reverseThrustFraction, flagDragPaddles, flagDragPaddlesOnApproach, dCDDragPaddles, dCLDragPaddles, DF, finalChargePct, VServos, etaBEC);
+        "\tetaBEC = %.2f\n", operatingAltitude, minCruiseToStallRatio, durationCruise, durationMaxSpeed, durationTurning, turnBankAngleDeg, nMaxStructural, flagPlotTurnRate, descentAngleDeg, descentSpeedRatio, hObstacleLanding, approachAngleDeg, approachSpeedRatio, flareSpeedRatio, touchdownSpeedRatio, tFreeRoll, muLandingRoll, CLLandingRoll, CLTakeoffRoll, flagReverseThrust, reverseThrustFraction, flagDragPaddles, flagDragPaddlesOnApproach, dCDDragPaddles, dCLDragPaddles, DF, finalChargePct, VServos, etaBEC);
 
 %% 2) Read in data from configs
 fprintf("\n<strong>---------- Config Data Read-In ----------</strong>\n\n");
@@ -454,7 +467,9 @@ for ir = 1:numel(caseResults)
     SR = 3 * abs(vTakeoff); % ft  (rotation-segment distance)
     tRotation = 1; % s
 
-    CLTakeoff = CLMax;
+    % Lift and drag during the roll are at the aircraft's ground attitude,
+    % not at liftoff (source [2])
+    CLTakeoff = CLTakeoffRoll;
     CDTakeoff = aero.CDofCL(CLTakeoff);
 
     % Average dynamic pressure at ~0.7 Vto (standard conceptual-design practice)
