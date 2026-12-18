@@ -297,8 +297,17 @@ geom.W = W;
 geom.W0 = W0;
 geom_SI.W = W * N_per_lbf;
 geom_SI.W0 = W0 * N_per_lbf;
-fprintf("Prop and power system weighs %.2f oz\n", WPowerPlant);
-fprintf("Takeoff weight is %.2f lbf with payload, %.2f lbf without\n", W, W0);
+% Weight breakdown, oz
+fprintf("\n<strong>Weight Breakdown</strong>\n");
+fprintf("  %-28s %8.2f oz\n", "Airframe (with payload)", WAirframe);
+fprintf("  %-28s %8.2f oz\n", sprintf("Motors and props (x%d)", numMotors), motorPropAssy.W * numMotors * kgToOz);
+fprintf("  %-28s %8.2f oz\n", sprintf("ESCs (x%d)", numMotors), esc.W * numMotors * kgToOz);
+fprintf("  %-28s %8.2f oz\n", "Battery", battery.W * kgToOz);
+fprintf("  %-28s %8.2f oz\n", "Receiver", receiver.W * kgToOz);
+fprintf("  %-28s %8.2f oz\n", sprintf("Servos (%d)", sum(servoCounts)), WServosKg * kgToOz);
+fprintf("  %-28s %8.2f oz\n", "Prop and power system", WPowerPlant);
+fprintf("  %-28s %8.2f oz (%.2f lbf)\n", "Takeoff weight", W * 16, W);
+fprintf("  %-28s %8.2f oz (%.2f lbf)\n", "Without payload", W0 * 16, W0);
 
 %% 3) Parse/clean data
 fprintf("\n<strong>Parsing Data...</strong>\n\n");
@@ -963,6 +972,12 @@ end
 EUsable = battery.energy * (1 - finalChargePct / 100); % Wh
 % Power plant capability
 fprintf("Battery can supply %.2f A (%.0f W) continuously\n", battery.IMaxContinuous, battery.PMaxContinuous);
+% Power plant specific power: the continuous power the ESCs can pass (the
+% bottleneck, far below the battery's rated output) over the prop and
+% power system weight. Independent of payload
+PESCLimit = numMotors * esc.Icont * VBattery; % W
+specificPower = PESCLimit / (WPowerPlant / 16); % W/lbf
+fprintf("Power plant specific power %.1f W/lbf (ESC limit %.0f W = %d x %.0f A x %.1f V, over the prop and power system's %.2f lbf)\n", specificPower, PESCLimit, numMotors, esc.Icont, VBattery, WPowerPlant / 16);
 
 % Payload drop mission, the main case: flown with the payload until
 % tPayloadDrop, then without it. The modes are flown in the order of
@@ -1092,7 +1107,6 @@ for ir = 1:numel(caseResults)
     if IPeakTotal > battery.IMaxContinuous
         warning("Peak current %.2f A is over the battery's %.2f A continuous rating (%s)", IPeakTotal, battery.IMaxContinuous, thisWeightCaseName);
     end
-    fprintf("  Power plant rating %.2f W/lbf (battery max continuous power over weight)\n", battery.PMaxContinuous / W_lbf);
 
     caseResults(ir).power = struct("tCalc", tCalc, "EPropCalc", EPropCalc, ...
         "ETotal", ETotal, "ERequired", ERequired, "PAvgTotal", PAvgTotal, "PControls", PControls);

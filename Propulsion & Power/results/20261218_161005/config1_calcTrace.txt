@@ -1791,6 +1791,12 @@ ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload dropped at 465 s
   IPeakTotal = PPeakTotal / V_pack
       = 680.729 / 11.1
       = 61.3269 A
+  PESCLimit = numMotors * Icont * V_pack
+      = 2 * 40 * 11.1
+      = 888 W
+  specificPower = PESCLimit / (WPowerPlant / 16)
+      = 888 / (35.2548 / 16)
+      = 403.009 W/lbf
 
 ========================================================================
 ENERGY AND BATTERY: wingBody lift, wingBody drag | Payload throughout

@@ -66,3 +66,7 @@ tracer.equation("capacityRequired", "ERequired / V_pack * 1000", capacityRequire
 tracer.equation("IMaxContinuous", "CRate * capacity / 1000", battery.IMaxContinuous, "A", "CRate", battery.CRate, "capacity", battery.capacity);
 tracer.equation("PPeakTotal", "PPeakMode + PControls", PPeakTotal, "W", "PPeakMode", max(modes.PPeak(~flagBadMode)), "PControls", PControls);
 tracer.equation("IPeakTotal", "PPeakTotal / V_pack", IPeakTotal, "A", "PPeakTotal", PPeakTotal, "V_pack", VBattery);
+if ir == 1
+    tracer.equation("PESCLimit", "numMotors * Icont * V_pack", PESCLimit, "W", "numMotors", numMotors, "Icont", esc.Icont, "V_pack", VBattery);
+    tracer.equation("specificPower", "PESCLimit / (WPowerPlant / 16)", specificPower, "W/lbf", "PESCLimit", PESCLimit, "WPowerPlant", WPowerPlant);
+end
