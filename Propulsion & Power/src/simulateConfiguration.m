@@ -64,9 +64,12 @@ function results = simulateConfiguration(settings, configs, calcTraceFile)
 %   7) The motor model runs at nominal battery voltage, 3.7 V per cell
 %   8) With flagCalibratePowertrain, the motor's bench test is taken as
 %       measured at the ESC input, so ESC losses are inside the fit
-%   9) Receiver and servo power is constant over the mission, with each
-%       servo at stall current for its duty cycle and no-load current
-%       otherwise
+%   9) Receiver and servo power is charged as a constant average over the
+%       whole mission. The receiver draws I_operating the entire time (it
+%       has no duty cycle). Each servo averages stall current for its duty
+%       cycle (the fraction of the mission it's under load) and no-load
+%       current the rest. When those loads happen isn't modeled, so the
+%       energy total is right but the instantaneous draw isn't
 %  10) The servos are powered through the receiver, which is fed by
 %       numBECsToReceiver ESC BECs. The receiver itself adds no current limit
 %  11) Takeoff (source [2]): liftoff at 1.1 Vstall. The ground roll has
