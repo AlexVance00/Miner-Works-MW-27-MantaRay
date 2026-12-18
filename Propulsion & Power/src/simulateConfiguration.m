@@ -1168,15 +1168,17 @@ fprintf("\n<strong>---------- Endurance Estimate ----------</strong>\n\n");
 % Same basis as the capacity check in section 7: the mission energy times
 % the design factor, against the energy usable above the reserve
 fprintf("Usable battery energy is %.2f Wh (%.0f %% of %.2f Wh kept in reserve)\n", EUsable, finalChargePct, battery.energy);
+% Time in s as "X min Y s", rounded to the nearest second
+minSec = @(t) sprintf("%d min %d s", floor(round(t) / 60), mod(round(t), 60));
 for ir = 1:numel(caseResults)
     pw = caseResults(ir).power;
     modes = caseResults(ir).modes;
     fprintf("\n========== %s ==========\n", caseResults(ir).name);
     % Flying the mission profile over and over
-    fprintf("  Mission profile (%.0f s, %.1f W average): %.1f min, or %.2f missions per charge\n", pw.tCalc, pw.PAvgTotal, EUsable / (DF * pw.PAvgTotal) * 60, EUsable / pw.ERequired);
+    fprintf("  Mission profile (%s, %.1f W average): %s, or %.2f missions per charge\n", minSec(pw.tCalc), pw.PAvgTotal, minSec(EUsable / (DF * pw.PAvgTotal) * 3600), EUsable / pw.ERequired);
     % Cruising the whole time
     PCruiseTotal = modes.PAvg(modes.name == "Cruise") + pw.PControls; % W
-    fprintf("  Cruise the whole time (%.1f W): %.1f min\n", PCruiseTotal, EUsable / (DF * PCruiseTotal) * 60);
+    fprintf("  Cruise the whole time (%.1f W): %s\n", PCruiseTotal, minSec(EUsable / (DF * PCruiseTotal) * 3600));
     if flagCalcTrace
         traceEndurance;
     end
